@@ -29,6 +29,8 @@ import (
 // The specs also check that the OTel collector mounts the data volume
 // read-only through an empty subPath, so its hostmetrics filesystem scraper
 // reports the volume's usage without seeing data files.
+// The specs also check that the gateway has a TCP liveness probe and no
+// startup or readiness probe.
 const (
 	podEnvelope         = "1Gi"
 	wantGatewayMem      = "192Mi"
@@ -42,6 +44,12 @@ const (
 	dataVolumeName        = "pgdata"
 	wantOTelDataMountPath = "/var/lib/otel/pgdata"
 	wantOTelDataSubPath   = "otel-statfs"
+
+	gatewayPort = 10260
+	// gatewayEntrypointWaitSeconds is how long the gateway entrypoint waits
+	// for PostgreSQL before it listens; the liveness probe's initial delay
+	// must cover it.
+	gatewayEntrypointWaitSeconds = 600
 )
 
 var _ = Describe("Sidecar memory carve-out",
@@ -67,6 +75,9 @@ var _ = Describe("Sidecar memory carve-out",
 				gw := containerByName(pod, gatewayContainerName)
 				Expect(gw).ToNot(BeNil(), "gateway container present")
 				assertGuaranteedMemory(gw, wantGatewayMem)
+
+				By("checking the gateway's TCP liveness probe")
+				assertGatewayProbes(gw)
 
 				pg := containerByName(pod, postgresContainerName)
 				Expect(pg).ToNot(BeNil(), "postgres container present")
@@ -175,4 +186,19 @@ func assertOTelDataVolumeMount(otel *corev1.Container) {
 	Expect(mount.MountPath).To(Equal(wantOTelDataMountPath))
 	Expect(mount.SubPath).To(Equal(wantOTelDataSubPath))
 	Expect(mount.ReadOnly).To(BeTrue(), "otel collector data volume mount is read-only")
+}
+
+// assertGatewayProbes asserts the gateway has a TCP liveness probe on its
+// listener port that waits out the entrypoint, and no startup or readiness
+// probe.
+func assertGatewayProbes(gw *corev1.Container) {
+	GinkgoHelper()
+	probe := gw.LivenessProbe
+	Expect(probe).ToNot(BeNil(), "gateway liveness probe present")
+	Expect(probe.TCPSocket).ToNot(BeNil(), "gateway liveness probe uses tcpSocket")
+	Expect(probe.TCPSocket.Port.IntValue()).To(Equal(gatewayPort), "gateway liveness probe port")
+	Expect(probe.InitialDelaySeconds).To(BeNumerically(">=", gatewayEntrypointWaitSeconds),
+		"gateway liveness probe must wait out the entrypoint's wait for PostgreSQL")
+	Expect(gw.StartupProbe).To(BeNil(), "gateway must not have a startup probe")
+	Expect(gw.ReadinessProbe).To(BeNil(), "gateway must not have a readiness probe")
 }
