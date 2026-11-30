@@ -139,7 +139,7 @@ func (v *DocumentDBValidator) validateSchemaVersionNotExceedsBinary(db *dbv1.Doc
 		}
 		return nil
 	}
-	return validation.SchemaVersionNotExceedsBinary(db.Spec.SchemaVersion, v.binaryVersion(db), documentDBTerms)
+	return v.versionPolicy().SchemaVersionNotExceedsBinary(db.Spec.SchemaVersion, v.binaryVersion(db), documentDBTerms)
 }
 
 // ---------------------------------------------------------------------------
@@ -181,12 +181,16 @@ func (v *DocumentDBValidator) validateImageRollback(newDB, oldDB *dbv1.DocumentD
 		return nil
 	}
 
-	return validation.ImageRollback(installedSchemaVersion, v.binaryVersion(newDB))
+	return v.versionPolicy().ImageRollback(installedSchemaVersion, v.binaryVersion(newDB))
+}
+
+func (v *DocumentDBValidator) versionPolicy() validation.VersionPolicy {
+	return validation.VersionPolicy{Format: v.Adapter.Profile().Postgres.ExtensionVersionFormat}
 }
 
 func (v *DocumentDBValidator) binaryVersion(db *dbv1.DocumentDB) string {
 	if v.Adapter.Definition != nil {
-		return validation.ImageTagSemver(v.Adapter.ExtensionImage(db))
+		return v.versionPolicy().ImageVersion(v.Adapter.ExtensionImage(db))
 	}
 	return resolveBinaryVersion(db)
 }
@@ -239,9 +243,9 @@ func (v *DocumentDBValidator) validateRestoreSchemaCompatibility(ctx context.Con
 
 	binaryVersion := resolveEffectiveBinaryVersion(newDB)
 	if v.Adapter.Definition != nil {
-		binaryVersion = validation.ImageTagSemver(v.Adapter.ExtensionImage(newDB))
+		binaryVersion = v.binaryVersion(newDB)
 	}
-	return validation.CompareBinaryToSchema(binaryVersion, schemaVersion, src, documentDBTerms)
+	return v.versionPolicy().CompareBinaryToSchema(binaryVersion, schemaVersion, src, documentDBTerms)
 }
 
 // restoreSourceFor identifies the restore source from a recovery configuration,

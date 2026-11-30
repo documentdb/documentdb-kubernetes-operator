@@ -14,9 +14,11 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/apimachinery/pkg/util/validation/field"
+	"k8s.io/apimachinery/pkg/util/version"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 
+	"github.com/documentdb/documentdb-operator/internal/product"
 	util "github.com/documentdb/documentdb-operator/internal/utils"
 )
 
@@ -31,6 +33,47 @@ type Terms struct {
 	// SchemaWithoutBinaryFields names the fields to set when an explicit
 	// schemaVersion has no binary version to validate against.
 	SchemaWithoutBinaryFields string
+}
+
+// VersionPolicy keeps admission ordering consistent with the product catalog.
+// Its zero value preserves DocumentDB's existing normalization and comparison.
+type VersionPolicy struct {
+	Format product.ExtensionVersionFormat
+}
+
+func (p VersionPolicy) ImageVersion(ref string) string {
+	if p.Format != product.ExtensionVersionSemver {
+		return ImageTagSemver(ref)
+	}
+	tag := util.ReleaseVersionTag(ref)
+	if _, err := version.ParseSemantic(tag); err != nil {
+		return ""
+	}
+	return tag
+}
+
+func (p VersionPolicy) compare(first, second string) (int, error) {
+	if p.Format == product.ExtensionVersionDocumentDB {
+		return util.CompareExtensionVersions(util.SemverToExtensionVersion(first), util.SemverToExtensionVersion(second))
+	}
+	if p.Format != product.ExtensionVersionSemver {
+		return 0, fmt.Errorf("unsupported extension version format %d", p.Format)
+	}
+	a, err := version.ParseSemantic(first)
+	if err != nil {
+		return 0, err
+	}
+	b, err := version.ParseSemantic(second)
+	if err != nil {
+		return 0, err
+	}
+	if a.LessThan(b) {
+		return -1, nil
+	}
+	if b.LessThan(a) {
+		return 1, nil
+	}
+	return 0, nil
 }
 
 // ExtractSemver returns the leading "X.Y.Z" portion from a tag string,
@@ -60,6 +103,10 @@ func ResolveBinaryVersion(imageRef, version string) string {
 
 // SchemaVersionNotExceedsBinary ensures an explicit spec.schemaVersion is <= the binary version.
 func SchemaVersionNotExceedsBinary(schemaVersion, binaryVersion string, t Terms) field.ErrorList {
+	return (VersionPolicy{}).SchemaVersionNotExceedsBinary(schemaVersion, binaryVersion, t)
+}
+
+func (p VersionPolicy) SchemaVersionNotExceedsBinary(schemaVersion, binaryVersion string, t Terms) field.ErrorList {
 	if schemaVersion == "" || schemaVersion == "auto" {
 		return nil
 	}
@@ -74,10 +121,7 @@ func SchemaVersionNotExceedsBinary(schemaVersion, binaryVersion string, t Terms)
 		)}
 	}
 
-	schemaExtensionVersion := util.SemverToExtensionVersion(schemaVersion)
-	binaryExtensionVersion := util.SemverToExtensionVersion(binaryVersion)
-
-	cmp, err := util.CompareExtensionVersions(schemaExtensionVersion, binaryExtensionVersion)
+	cmp, err := p.compare(schemaVersion, binaryVersion)
 	if err != nil {
 		return field.ErrorList{field.Invalid(
 			path,
@@ -101,14 +145,15 @@ func SchemaVersionNotExceedsBinary(schemaVersion, binaryVersion string, t Terms)
 // binary against a newer schema is untested and may cause data corruption.
 // Callers should only invoke it when an image-related field changes.
 func ImageRollback(installedSchemaVersion, newBinaryVersion string) field.ErrorList {
+	return (VersionPolicy{}).ImageRollback(installedSchemaVersion, newBinaryVersion)
+}
+
+func (p VersionPolicy) ImageRollback(installedSchemaVersion, newBinaryVersion string) field.ErrorList {
 	if installedSchemaVersion == "" || newBinaryVersion == "" {
 		return nil
 	}
 
-	newBinaryExtensionVersion := util.SemverToExtensionVersion(newBinaryVersion)
-	schemaExtensionVersion := util.SemverToExtensionVersion(installedSchemaVersion)
-
-	cmp, err := util.CompareExtensionVersions(newBinaryExtensionVersion, schemaExtensionVersion)
+	cmp, err := p.compare(newBinaryVersion, installedSchemaVersion)
 	if err != nil {
 		return field.ErrorList{field.Forbidden(
 			field.NewPath("spec"),
@@ -229,6 +274,10 @@ func SourceSchemaVersion(ctx context.Context, c client.Reader, src RestoreSource
 // unknown, and rejects only a known target version that is older than a known
 // schema.
 func CompareBinaryToSchema(binaryVersion, schemaVersion string, src RestoreSource, t Terms) (admission.Warnings, field.ErrorList) {
+	return (VersionPolicy{}).CompareBinaryToSchema(binaryVersion, schemaVersion, src, t)
+}
+
+func (p VersionPolicy) CompareBinaryToSchema(binaryVersion, schemaVersion string, src RestoreSource, t Terms) (admission.Warnings, field.ErrorList) {
 	target := "the target " + t.Product + " version"
 	if schemaVersion == "" {
 		return admission.Warnings{
@@ -245,10 +294,7 @@ func CompareBinaryToSchema(binaryVersion, schemaVersion string, src RestoreSourc
 		}, nil
 	}
 
-	binaryExtensionVersion := util.SemverToExtensionVersion(binaryVersion)
-	schemaExtensionVersion := util.SemverToExtensionVersion(schemaVersion)
-
-	cmp, err := util.CompareExtensionVersions(binaryExtensionVersion, schemaExtensionVersion)
+	cmp, err := p.compare(binaryVersion, schemaVersion)
 	if err != nil {
 		return admission.Warnings{
 			fmt.Sprintf("cannot compare %s %s with the %s's schema version %s: %v; compatibility not verified",

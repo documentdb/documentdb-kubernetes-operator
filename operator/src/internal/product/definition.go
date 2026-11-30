@@ -126,8 +126,8 @@ func (d *Definition) Validate() error {
 		len(d.Profile.Postgres.Extension.ExtensionControlPath) == 0 {
 		return fmt.Errorf("PostgreSQL HBA, bootstrap and extension paths must be explicit")
 	}
-	if d.Policy.MinimumInstances < 1 {
-		return fmt.Errorf("minimumInstances must be positive")
+	if d.Policy.MinimumInstances < 1 || d.Policy.MinimumInstances > dbv1.MaxInstancesPerNode {
+		return fmt.Errorf("minimumInstances must be between 1 and %d, matching the shared API", dbv1.MaxInstancesPerNode)
 	}
 	if d.Images.Combined != "" || d.Topology.Instances != 0 {
 		return fmt.Errorf("definitions require split images; instance counts belong in the shared cluster resource")
