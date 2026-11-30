@@ -15,9 +15,11 @@ already exist. The bundled injector retains its actual existing RPC identity.
 
 CRDs are rendered from exact copies of the canonical shared API schemas.
 Only group/version/kind/resource metadata changes; there is no product-specific
-schema or generated Go API. Run `make schemas` here after regenerating the
-canonical CRDs. The chart contract test checks both source equality and rendered
-schema equality. CRDs are retained on uninstall.
+schema or generated Go API. `make manifests` in `operator/src` automatically
+synchronizes these copies after regenerating canonical CRDs; `make schemas`
+here refreshes only the copies. Source-equality checks run without Helm, while
+the Helm contract test also checks rendered schema equality. CRDs are retained
+on uninstall.
 
 For compatibility, the shared Go API and some JSON fields still carry their
 original DocumentDB names. A definition changes API identity, not serialization
