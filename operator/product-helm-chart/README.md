@@ -41,6 +41,13 @@ inventing a semantic version. Co-location requires `localDevelopment`; non-local
 definitions and effective cluster overrides require explicitly enabled, required
 pod anti-affinity.
 
+For an existing declarative cluster, extension-image changes are checked against
+the live installed catalog before CNPG is patched; status alone cannot approve
+an update. Changes wait for a healthy primary and reject older or unversioned/
+digest-only target images. Extension identity, library/control paths and preload
+libraries cannot change in place. Local pinned-catalog images cannot be replaced.
+These guards do not change the legacy no-definition DocumentDB path.
+
 Validate a definition without Kubernetes:
 
 ```sh

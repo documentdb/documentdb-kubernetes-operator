@@ -77,6 +77,7 @@ type DocumentDBAdapter struct {
 func (a DocumentDBAdapter) Profile() ProductProfile {
 	if a.Definition != nil {
 		profile := a.Definition.Profile
+		profile.Postgres.GuardImageUpdates = true
 		profile.Postgres.PinnedCatalogVersion = a.Definition.Policy.PinnedCatalog
 		return profile
 	}

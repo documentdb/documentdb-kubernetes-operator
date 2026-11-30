@@ -95,6 +95,9 @@ const (
 
 // PostgresProfile captures the product-wide PostgreSQL contract.
 type PostgresProfile struct {
+	// GuardImageUpdates requires pre-sync compatibility checks for declarative
+	// image and extension-layout changes. Legacy adapters retain their behavior.
+	GuardImageUpdates bool `json:"-"`
 	// PinnedCatalogVersion is an explicit non-upgrading catalog policy.
 	// The definition loader restricts it to local-development definitions.
 	PinnedCatalogVersion string `json:"-"`
