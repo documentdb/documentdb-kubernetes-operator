@@ -74,21 +74,16 @@ jobs:
         run: |
           version=1.1.0
           archive="helm-unittest-linux-amd64-${version}.tgz"
-          download_dir="${RUNNER_TEMP}/helm-unittest-download"
+          download_dir="${RUNNER_TEMP}/helm-unittest-download/_dist"
           mkdir -p "$download_dir"
           gh release download "v${version}" --repo helm-unittest/helm-unittest \
             --pattern "$archive" --pattern helm-unittest-checksum.sha \
             --dir "$download_dir"
-          cd "$download_dir"
-          checksum=$(awk -v file="*./_dist/${archive}" '$2 == file { print $1 }' helm-unittest-checksum.sha)
-          if [[ ! "$checksum" =~ ^[[:xdigit:]]{64}$ ]]; then
-            echo "::error::Missing or invalid checksum for ${archive}"
-            exit 1
-          fi
-          printf '%s  %s\n' "$checksum" "$archive" | sha256sum --check --strict -
+          cd "${download_dir}/.."
+          sha256sum --check --strict --ignore-missing _dist/helm-unittest-checksum.sha
           plugin_dir="$(helm env HELM_PLUGINS)/unittest"
           mkdir -p "$plugin_dir"
-          tar -xzf "$archive" -C "$plugin_dir"
+          tar -xzf "_dist/${archive}" -C "$plugin_dir"
           helm unittest --help > /dev/null
 
       - name: Run Helm unit tests
