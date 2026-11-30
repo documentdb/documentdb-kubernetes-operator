@@ -6,6 +6,7 @@ package main
 import (
 	"crypto/tls"
 	"flag"
+	"fmt"
 	"os"
 	"path/filepath"
 
@@ -88,26 +89,12 @@ func main() {
 	flag.Parse()
 
 	ctrl.SetLogger(zap.New(zap.UseFlagOptions(&opts)))
-	adapter := product.DocumentDBAdapter{}
-	leaderElectionID := "187ffea8.microsoft.com"
-	if definitionPath != "" {
-		definition, err := product.LoadDefinition(definitionPath)
-		if err != nil {
-			setupLog.Error(err, "invalid product definition")
-			os.Exit(1)
-		}
-		adapter.Definition = definition
-		scheme = runtime.NewScheme()
-		utilruntime.Must(clientgoscheme.AddToScheme(scheme))
-		utilruntime.Must(cnpgv1.AddToScheme(scheme))
-		utilruntime.Must(cmapi.AddToScheme(scheme))
-		utilruntime.Must(fleetv1alpha1.AddToScheme(scheme))
-		utilruntime.Must(definition.AddToScheme(scheme))
-		leaderElectionID = "operator." + definition.API.Group
-	} else if checkDefinition {
-		setupLog.Error(nil, "--check-product-definition requires --product-definition")
+	adapter, runtimeScheme, leaderElectionID, err := configureProduct(definitionPath, checkDefinition)
+	if err != nil {
+		setupLog.Error(err, "invalid product definition")
 		os.Exit(1)
 	}
+	scheme = runtimeScheme
 	if checkDefinition {
 		setupLog.Info("product definition validated", "product", adapter.Profile().Name)
 		return
@@ -328,4 +315,26 @@ func main() {
 		setupLog.Error(err, "problem running manager")
 		os.Exit(1)
 	}
+}
+
+func configureProduct(path string, checkOnly bool) (product.DocumentDBAdapter, *runtime.Scheme, string, error) {
+	adapter := product.DocumentDBAdapter{}
+	if path == "" {
+		if checkOnly {
+			return adapter, nil, "", fmt.Errorf("--check-product-definition requires --product-definition")
+		}
+		return adapter, scheme, "187ffea8.microsoft.com", nil
+	}
+	definition, err := product.LoadDefinition(path)
+	if err != nil {
+		return adapter, nil, "", err
+	}
+	adapter.Definition = definition
+	configured := runtime.NewScheme()
+	utilruntime.Must(clientgoscheme.AddToScheme(configured))
+	utilruntime.Must(cnpgv1.AddToScheme(configured))
+	utilruntime.Must(cmapi.AddToScheme(configured))
+	utilruntime.Must(fleetv1alpha1.AddToScheme(configured))
+	utilruntime.Must(definition.AddToScheme(configured))
+	return adapter, configured, "operator." + definition.API.Group, nil
 }

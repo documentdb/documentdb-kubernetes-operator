@@ -4,10 +4,14 @@
 package webhook
 
 import (
+	"context"
+	"encoding/json"
 	"testing"
 
 	dbv1 "github.com/documentdb/documentdb-operator/api/v1"
 	"github.com/documentdb/documentdb-operator/internal/product"
+	"k8s.io/apimachinery/pkg/runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 )
 
 func TestSharedAdmissionDefinitionPolicy(t *testing.T) {
@@ -77,5 +81,53 @@ func TestDefinitionImageParticipatesInCommonVersionGuards(t *testing.T) {
 	reverted.Spec.Image = nil
 	if errors := validator.validateImageRollback(reverted, old); len(errors) == 0 {
 		t.Fatal("removing an override allowed a downgrade to the older definition image")
+	}
+}
+
+func TestNonlocalDefinitionCannotBeRelaxedByClusterScheduling(t *testing.T) {
+	definition, err := product.LoadDefinition("../product/testdata/widget.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	definition.Policy.PinnedCatalog = ""
+	definition.Policy.LocalDevelopment = false
+	definition.Topology.Affinity.PodAntiAffinityType = "required"
+	if err := definition.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	validator := &DocumentDBValidator{Adapter: product.DocumentDBAdapter{Definition: definition}}
+	db := validator.Adapter.New()
+	db.Spec.InstancesPerNode = 3
+	db.Spec.Affinity.PodAntiAffinityType = "preferred"
+	if errors := validator.validateDefinitionPolicy(db); len(errors) == 0 {
+		t.Fatal("a cluster override bypassed the definition's local-development scheduling restriction")
+	}
+}
+
+func TestDefinitionRestoreUsesItsSharedBackupAPIAndConfiguredBinary(t *testing.T) {
+	definition, err := product.LoadDefinition("../product/testdata/widget.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	definition.Policy.PinnedCatalog = ""
+	definition.Images.PostgresExtension = "registry.example.invalid/widget:1.2.3"
+	scheme := runtime.NewScheme()
+	if err := definition.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	backup := (product.DocumentDBBackupAdapter{Definition: definition}).New()
+	backup.Name, backup.Namespace = "source", "widgets"
+	backup.Status.SchemaVersion = "2.0.0"
+	validator := &DocumentDBValidator{
+		Adapter: product.DocumentDBAdapter{Definition: definition},
+		Client:  fake.NewClientBuilder().WithScheme(scheme).WithObjects(backup).Build(),
+	}
+	db := validator.Adapter.New()
+	if err := json.Unmarshal([]byte(`{"metadata":{"namespace":"widgets"},"spec":{"bootstrap":{"recovery":{"backup":{"name":"source"}}}}}`), db); err != nil {
+		t.Fatal(err)
+	}
+	warnings, errors := validator.validateRestoreSchemaCompatibility(context.Background(), db)
+	if len(warnings) != 0 || len(errors) == 0 {
+		t.Fatalf("restore ignored the product's backup API or effective binary: warnings=%v errors=%v", warnings, errors)
 	}
 }
