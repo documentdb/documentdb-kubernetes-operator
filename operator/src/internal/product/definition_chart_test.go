@@ -23,13 +23,10 @@ import (
 	"sigs.k8s.io/yaml"
 )
 
-func TestDefinitionChartUsesCanonicalSchemaAndAdmissionIdentity(t *testing.T) {
+func renderDefinitionChart(t *testing.T, definition *Definition, extraArgs ...string) ([]byte, error) {
+	t.Helper()
 	if _, err := exec.LookPath("helm"); err != nil {
 		t.Skip("Helm is required for the shared product chart contract test")
-	}
-	definition, err := LoadDefinition("testdata/widget.json")
-	if err != nil {
-		t.Fatal(err)
 	}
 	image := map[string]string{
 		"repository": "registry.example.invalid/operator",
@@ -49,8 +46,16 @@ func TestDefinitionChartUsesCanonicalSchemaAndAdmissionIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	chart := "../../../product-helm-chart"
-	command := exec.Command("helm", "template", "widget", chart, "-n", "widget-system", "-f", path)
-	output, err := command.CombinedOutput()
+	args := append([]string{"template", "widget", chart, "-n", "widget-system", "-f", path}, extraArgs...)
+	return exec.Command("helm", args...).CombinedOutput()
+}
+
+func TestDefinitionChartUsesCanonicalSchemaAndAdmissionIdentity(t *testing.T) {
+	definition, err := LoadDefinition("testdata/widget.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	output, err := renderDefinitionChart(t, definition)
 	if err != nil {
 		t.Fatalf("shared chart failed: %v\n%s", err, output)
 	}

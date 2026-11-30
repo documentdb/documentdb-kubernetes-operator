@@ -12,12 +12,19 @@ example. Supply it as the `productDefinition` values object and pin manager
 and optional injector images with `image.repository` and `image.digest`.
 Install cert-manager and CloudNative-PG first; the injector namespace must
 already exist. The bundled injector retains its actual existing RPC identity.
+If another Service in that namespace advertises the same identity, reuse it
+with `sidecarInjector.enabled=false`; the chart refuses duplicate registrations.
+An upgrade can retain the current release's own Service. This cluster lookup
+requires server-side rendering and cannot detect collisions in offline templates
+or serialize simultaneous installations.
 `imagePullSecrets` applies to both manager and injector pods; referenced Secrets
 must exist in both namespaces. Manager replicas use leader election.
 
 CRDs are rendered from exact copies of the canonical shared API schemas.
 Rendering changes API identity and removes the legacy PostgreSQL image default,
 so partial image objects cannot override the definition's PostgreSQL image.
+Semantic-version definitions also receive a `schemaVersion` pattern accepting
+prerelease/build identifiers; the original DocumentDB pattern is unchanged.
 All other schema properties remain shared; there is no product-specific schema
 or generated Go API. `make manifests` in `operator/src` automatically
 synchronizes these copies after regenerating canonical CRDs; `make schemas`

@@ -1,4 +1,14 @@
 {{- if .Values.sidecarInjector.enabled }}
+{{- $name := printf "%s-injector" (include "product.name" .) }}
+{{- $services := lookup "v1" "Service" .Values.sidecarInjector.namespace "" }}
+{{- range $service := $services.items }}
+{{- if eq (dig "metadata" "labels" "cnpg.io/pluginName" "" $service) "cnpg-i-sidecar-injector.documentdb.io" }}
+{{- $owned := and (eq $service.metadata.name $name) (eq (dig "metadata" "annotations" "meta.helm.sh/release-name" "" $service) $.Release.Name) (eq (dig "metadata" "annotations" "meta.helm.sh/release-namespace" "" $service) $.Release.Namespace) (eq (dig "metadata" "labels" "app.kubernetes.io/managed-by" "" $service) "Helm") }}
+{{- if or (not $owned) $service.metadata.deletionTimestamp }}
+{{- fail (printf "injector identity already claimed by Service %s/%s; reuse the existing injector with sidecarInjector.enabled=false" $service.metadata.namespace $service.metadata.name) }}
+{{- end }}
+{{- end }}
+{{- end }}
 {{- if ne .Values.productDefinition.profile.SidecarInjectorPlugin "cnpg-i-sidecar-injector.documentdb.io" }}
 {{- fail "the bundled injector implements cnpg-i-sidecar-injector.documentdb.io; use an external plugin for another RPC identity" }}
 {{- end }}

@@ -96,6 +96,7 @@ jobs:
           cd operator/documentdb-helm-chart
           helm dependency update .
           helm unittest .
+          helm unittest ../product-helm-chart
 
       - name: Test Summary
         if: always()
