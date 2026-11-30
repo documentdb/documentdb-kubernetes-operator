@@ -4,7 +4,7 @@ This directory contains comprehensive automation scripts for deploying DocumentD
 on Azure Kubernetes Service (AKS) with production-ready configurations.
 
 For general AKS guidance (architecture, configuration, troubleshooting, cost, and
-security), see our [public documentation](https://documentdb.io/documentdb-kubernetes-operator/latest/v1/getting-started/deploy-on-aks/)
+security), see our [public documentation](https://documentdb.io/documentdb-kubernetes-operator/latest/preview/getting-started/deploy-on-aks/)
 
 ## 🚀 Quick Start
 
@@ -249,7 +249,7 @@ kubectl get secret documentdb-credentials -n documentdb-instance-ns -o jsonpath=
 kubectl get secret documentdb-credentials -n documentdb-instance-ns -o jsonpath='{.data.password}' | base64 -d
 
 # Connection string format
-mongodb://username:password@EXTERNAL-IP:10260/?directConnection=true&authMechanism=SCRAM-SHA-256&tls=true&tlsAllowInvalidCertificates=true&replicaSet=rs0
+mongodb://<username>:<password>@<external-ip>:10260/?directConnection=true&authMechanism=SCRAM-SHA-256&tls=true&tlsAllowInvalidCertificates=true&replicaSet=rs0
 ```
 
 ### Common Issues

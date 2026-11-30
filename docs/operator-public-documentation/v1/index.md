@@ -7,7 +7,7 @@ DocumentDB is the engine powering vCore-based Azure Cosmos DB for MongoDB. Built
 When you deploy a DocumentDB cluster, the operator creates and manages PostgreSQL instances, the [DocumentDB Gateway](https://github.com/microsoft/documentdb/tree/main/pg_documentdb_gw), and supporting Kubernetes resources. The gateway enables you to connect with MongoDB-compatible drivers, APIs, and tools, while PostgreSQL serves as the underlying storage engine.
 
 !!! note
-    Operator `1.1.0` is generally available for DocumentDB 1.0. The stable API version is `documentdb.io/v1`; the earlier `documentdb.io/preview` version is deprecated but still served for existing resources. We welcome your feedback and contributions!
+    Operator `1.2.2` is generally available for DocumentDB 1.0. The stable API version is `documentdb.io/v1`; the earlier `documentdb.io/preview` version is deprecated but still served for existing resources. We welcome your feedback and contributions!
 
 ## Quickstart
 
@@ -201,7 +201,7 @@ kubectl port-forward svc/documentdb-service-documentdb-preview 10260:10260 -n do
 ```bash
 mongosh 127.0.0.1:10260 \
   -u k8s_secret_user \
-  -p K8sSecret100 \
+  --password \
   --authenticationMechanism SCRAM-SHA-256 \
   --tls --tlsAllowInvalidCertificates
 ```
@@ -209,8 +209,11 @@ mongosh 127.0.0.1:10260 \
 Or use a connection string:
 
 ```bash
-mongosh "mongodb://k8s_secret_user:K8sSecret100@127.0.0.1:10260/?directConnection=true&authMechanism=SCRAM-SHA-256&tls=true&tlsAllowInvalidCertificates=true&replicaSet=rs0"
+mongosh "mongodb://127.0.0.1:10260/?directConnection=true&authMechanism=SCRAM-SHA-256&tls=true&tlsAllowInvalidCertificates=true&replicaSet=rs0" \
+  --username k8s_secret_user --password
 ```
+
+Enter the password from your credentials Secret when prompted.
 
 #### Option 2: LoadBalancer service (for cloud deployments)
 

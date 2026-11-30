@@ -76,16 +76,30 @@ Minimum resources for a basic DocumentDB deployment:
 
 ### Version compatibility
 
+#### Which version does a link or command refer to?
+
+| Version | Meaning |
+|---------|---------|
+| **Documentation snapshot** | A numbered URL such as `/1.1.1/` contains documentation published for that operator release. `/latest/` selects the latest stable release; `/dev/` contains unreleased changes on `main`. Use a numbered snapshot for reproducible guidance. |
+| **Operator / Helm chart** | The chart's `version` selects the release installed with `helm --version`. Its `appVersion` selects the operator and sidecar image versions. |
+| **DocumentDB engine** | The chart's `documentDbVersion` selects the database and gateway release independently of the operator. `spec.documentDBVersion` can override it for a cluster. |
+| **CRD API** | `apiVersion: documentdb.io/v1` selects the Kubernetes resource schema, not an operator or engine release. The deprecated `documentdb.io/preview` API is still served for existing resources. |
+
+The `/v1/` and older `/preview/` documentation directories are page layouts, not numbered release snapshots. Compatibility redirects preserve older page links within the selected documentation snapshot; development documentation is not a fallback for missing released pages.
+
 The operator and the DocumentDB engine have separate version numbers. The Helm chart version is the operator version; each chart deploys a default engine version (the chart's `documentDbVersion`) that you can override per cluster with `spec.documentDBVersion`.
 
 | Operator (Helm chart) | Default DocumentDB engine | Status |
 |-----------------------|---------------------------|--------|
+| `1.2.2` | `1.0.1` (extension schema `1.0-0`) | Generally available; operator image uses Azure Linux distroless |
+| `1.2.1` | `1.0.1` (extension schema `1.0-0`) | Generally available; security update: default engine images rebuilt on patched Debian packages |
+| `1.2.0` | `1.0.0` (extension schema `1.0-0`) | Generally available; graduates the CRDs to the stable `documentdb.io/v1` API (`preview` is deprecated but still served) |
 | `1.1.0` | `1.0.0` (extension schema `1.0-0`) | Generally available; adds the combined-image fallback for clusters without image volume support |
 | `1.0.0` | `1.0.0` (extension schema `1.0-0`) | Generally available |
 | `1.0.0-rc1` | `1.0-RC2` | Release candidate |
 | `0.3.0` | `0.110.0` | Preview |
 
-Use operator `1.1.0` for DocumentDB 1.0. To move existing clusters to 1.0, see [Upgrading to DocumentDB 1.0](../operations/upgrades.md#upgrading-to-documentdb-10).
+Use operator `1.2.2` for DocumentDB 1.0. To move existing clusters to 1.0, see [Upgrading to DocumentDB 1.0](../operations/upgrades.md#upgrading-to-documentdb-10). Engine `1.0.1` is the `1.0.0` engine (same extension schema `1.0-0`) rebuilt with security fixes; see [Engine 1.0.1 security update](../operations/upgrades.md#engine-101-security-update).
 
 ## Terminology
 

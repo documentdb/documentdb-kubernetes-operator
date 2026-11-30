@@ -68,8 +68,8 @@ Server-side apply (`--server-side --force-conflicts`) is required because the Do
 !!! warning
     Always use CRDs from the **same version** as the Helm chart you are installing. Using CRDs from `main` or a different release may introduce schema mismatches.
 
-!!! important "Upgrading from 1.0.x"
-    This step is **required** when upgrading from operator `1.0.x`. Newer operators use the `documentdb.io/v1` API, which the `1.0.x` CRDs do not serve; the new operator cannot start until the updated CRDs are applied. See [Migrating to the `documentdb.io/v1` API](#migrating-to-the-documentdbiov1-api).
+!!! important "Upgrading from 1.1.x or earlier"
+    This step is **required** when upgrading to operator `1.2.0` or later from `1.1.x`, `1.0.x` or earlier. Starting with `1.2.0`, the operator uses the `documentdb.io/v1` API, which older CRDs do not serve; the new operator cannot start until the updated CRDs are applied. See [Migrating to the `documentdb.io/v1` API](#migrating-to-the-documentdbiov1-api).
 
 ### Step 4: Upgrade the Operator
 
@@ -115,11 +115,14 @@ helm rollback documentdb-operator -n documentdb-operator
 !!! note
     `helm rollback` reverts the operator deployment but does **not** revert CRDs. This is usually safe — CRD changes are additive, and the older operator ignores fields it does not recognize. Do **not** revert CRDs unless the [release notes](https://github.com/documentdb/documentdb-kubernetes-operator/releases) explicitly instruct you to, as removing fields from a CRD can invalidate existing resources.
 
+!!! note "Rolling back from 1.2.0 to 1.1.x"
+    Keep the `1.2.0` CRDs when rolling back. They still serve the deprecated `documentdb.io/preview` version that `1.1.x` operators use, so the older operator keeps working. Do not re-apply the `1.1.x` CRDs: they do not serve `documentdb.io/v1`, and the API server rejects them once objects are stored as `v1`.
+
 ---
 
 ### Migrating to the `documentdb.io/v1` API
 
-Operator `1.0.x` served the `DocumentDB`, `Backup` and `ScheduledBackup` resources only as `documentdb.io/preview`. Later releases graduate them to the stable `documentdb.io/v1` API:
+Operators before `1.2.0` (`1.0.x` and `1.1.x`) served the `DocumentDB`, `Backup` and `ScheduledBackup` resources only as `documentdb.io/preview`. Operator `1.2.0` graduates them to the stable `documentdb.io/v1` API:
 
 - `v1` is the storage version and the version the operator uses.
 - `preview` is **deprecated** but still served with an identical schema, so existing resources, manifests and GitOps pipelines keep working. Requests that use it return a deprecation warning.
@@ -336,6 +339,30 @@ Whether you can roll back depends on whether the schema has been updated:
 
 !!! tip
     This is why the default two-phase mode exists — it gives you a rollback-safe window before committing the schema change. Always back up before upgrading, and validate the new binary before setting `schemaVersion`.
+
+### Engine 1.0.1 security update
+
+DocumentDB engine `1.0.1` is the `1.0.0` engine rebuilt on patched Debian packages. It fixes the zlib vulnerabilities [CVE-2026-85091](https://nvd.nist.gov/vuln/detail/CVE-2026-85091) and [CVE-2026-27171](https://nvd.nist.gov/vuln/detail/CVE-2026-27171) in the `documentdb`, `gateway` and `documentdb-combined` `1.0.0` images. The extension schema is unchanged (`1.0-0`), so moving to `1.0.1` is a rolling restart with no schema migration.
+
+Operator `1.2.1` and later deploy `1.0.1` by default. Earlier operators (`1.0.x`, `1.1.x`, `1.2.0`) default to `1.0.0`; you can move to `1.0.1` without upgrading the operator:
+
+- **One cluster:** set `spec.documentDBVersion` to `1.0.1`:
+
+    ```bash
+    kubectl patch documentdb my-cluster -n default \
+      --type merge -p '{"spec":{"documentDBVersion":"1.0.1"}}'
+    ```
+
+- **Every cluster that doesn't pin `spec.documentDBVersion`:** change the chart's default engine and keep your current chart version:
+
+    ```bash
+    helm upgrade documentdb-operator oci://ghcr.io/documentdb/documentdb-operator \
+      --version <your-current-chart-version> \
+      --namespace documentdb-operator \
+      --reuse-values --set documentDbVersion=1.0.1 --wait
+    ```
+
+If a cluster sets `spec.image.documentDB` or `spec.image.gateway`, change those tags to `1.0.1` as well; explicit images take precedence. Don't set `spec.schemaVersion: "1.0.1"`: engine `1.0.1` has no schema change.
 
 ### Upgrading to DocumentDB 1.0
 

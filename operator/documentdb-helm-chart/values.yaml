@@ -6,7 +6,7 @@ replicaCount: 1
 # which determines the default documentdb extension and gateway image tags at runtime.
 # This version is INDEPENDENT of Chart.appVersion (which controls operator/sidecar image tags).
 # When empty, the operator falls back to its compiled-in defaults (see constants.go).
-documentDbVersion: "1.0.0"
+documentDbVersion: "1.0.1"
 
 # How the DocumentDB extension reaches PostgreSQL pods. Decided once, when a
 # DocumentDB cluster is created; existing clusters keep their mode.
@@ -147,9 +147,9 @@ operator:
     seccompProfile:
       type: RuntimeDefault
   containerSecurityContext:
-    # The operator image (operator/src/Dockerfile) runs as the Alpine `manager`
-    # user, which is uid 100. We pin runAsUser explicitly so Kubernetes can
-    # verify the user is non-root without depending on the image's USER directive.
+    # The operator image (operator/src/Dockerfile) runs as USER 100:101. We pin
+    # runAsUser explicitly so Kubernetes can verify the user is non-root
+    # without depending on the image's USER directive.
     # If the operator Dockerfile is changed to use a different uid, update this
     # value in lockstep with the appVersion bump.
     runAsUser: 100
