@@ -138,8 +138,10 @@ func (r *ScheduledBackupReconciler[T, S, B]) newBackup(scheduledBackup S, now ti
 		dbv1.ScheduledBackupLabel: scheduledBackup.GetName(),
 	})
 	*r.Backups.Spec(backup) = dbv1.BackupSpec{
-		Cluster:       spec.Cluster,
-		RetentionDays: spec.RetentionDays,
+		Cluster:             spec.Cluster,
+		RetentionDays:       spec.RetentionDays,
+		Method:              spec.Method,
+		PluginConfiguration: spec.PluginConfiguration,
 	}
 	return backup
 }

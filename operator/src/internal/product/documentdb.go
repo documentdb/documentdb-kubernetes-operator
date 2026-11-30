@@ -228,6 +228,7 @@ func (a DocumentDBAdapter) ToClusterIntent(db *dbv1.DocumentDB) ClusterIntent {
 			IOUring:       dbv1.IsFeatureGateEnabled(db, dbv1.FeatureGateIOUring),
 		},
 		Bootstrap:             bootstrap,
+		AdditionalCNPGPlugins: db.Spec.Plugins.Additional,
 		CredentialSecret:      credentialSecret,
 		SidecarInjectorPlugin: sidecarPlugin,
 		WALReplicaPlugin:      p.WALReplicaPlugin,

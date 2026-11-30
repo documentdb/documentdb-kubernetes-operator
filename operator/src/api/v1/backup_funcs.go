@@ -14,24 +14,25 @@ import (
 )
 
 // CreateCNPGBackup creates a CNPG Backup resource based on the DocumentDB Backup spec.
-func (backup *Backup) CreateCNPGBackup(scheme *runtime.Scheme, clusterName string) (*cnpgv1.Backup, error) {
-	return NewCNPGBackup(scheme, backup, clusterName)
+func (backup *Backup) CreateCNPGBackup(scheme *runtime.Scheme, clusterName string, spec *BackupSpec) (*cnpgv1.Backup, error) {
+	return NewCNPGBackup(scheme, backup, clusterName, spec)
 }
 
 // NewCNPGBackup creates a volume-snapshot CNPG Backup of clusterName with the
 // same name and namespace as owner, controlled by owner so it is garbage
 // collected with it.
-func NewCNPGBackup(scheme *runtime.Scheme, owner client.Object, clusterName string) (*cnpgv1.Backup, error) {
+func NewCNPGBackup(scheme *runtime.Scheme, owner client.Object, clusterName string, spec *BackupSpec) (*cnpgv1.Backup, error) {
 	cnpgBackup := &cnpgv1.Backup{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      owner.GetName(),
 			Namespace: owner.GetNamespace(),
 		},
 		Spec: cnpgv1.BackupSpec{
-			Method: cnpgv1.BackupMethodVolumeSnapshot,
+			Method: cnpgv1.BackupMethod(spec.Method),
 			Cluster: cnpgv1.LocalObjectReference{
 				Name: clusterName,
 			},
+			PluginConfiguration: spec.PluginConfiguration,
 		},
 	}
 	// Set owner reference for garbage collection
