@@ -55,6 +55,9 @@ func (r *ClusterReconciler[T]) extensionName() string {
 }
 
 func (r *ClusterReconciler[T]) extensionVersionToSemver(v string) string {
+	if r.profile().Postgres.PinnedCatalogVersion != "" {
+		return v
+	}
 	if r.profile().Postgres.ExtensionVersionFormat == product.ExtensionVersionSemver {
 		return v
 	}
@@ -131,6 +134,12 @@ func (r *ClusterReconciler[T]) HandleExtensionUpgrade(ctx context.Context, curre
 	}
 
 	defaultVersion, installedVersion, ok := ParseExtensionVersions(output)
+	if pinned := r.profile().Postgres.PinnedCatalogVersion; pinned != "" {
+		if !ok || defaultVersion != pinned || installedVersion != pinned ||
+			r.Adapter.Spec(obj).SchemaVersion != "" {
+			return fmt.Errorf("non-upgrading product requires binary and installed catalog %q with no schemaVersion override", pinned)
+		}
+	}
 	if !ok {
 		logger.Info(name+" extension not found or not installed yet", "output", output)
 		return nil

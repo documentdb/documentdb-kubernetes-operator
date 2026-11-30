@@ -1,0 +1,16 @@
+{{- $api := required "productDefinition.api is required" .Values.productDefinition.api -}}
+{{- range $entry := list (dict "file" "cluster" "kind" $api.kind "plural" $api.plural) (dict "file" "backup" "kind" "Backup" "plural" "backups") (dict "file" "scheduled-backup" "kind" "ScheduledBackup" "plural" "scheduledbackups") }}
+{{- $crd := $.Files.Get (printf "schemas/%s.yaml" $entry.file) | fromYaml }}
+{{- $_ := set $crd.metadata "annotations" (merge (dict "helm.sh/resource-policy" "keep") ($crd.metadata.annotations | default dict)) }}
+{{- $_ := set $crd.metadata "name" (printf "%s.%s" $entry.plural $api.group) }}
+{{- $_ := set $crd.spec "group" $api.group }}
+{{- $_ := set $crd.spec "names" (dict "kind" $entry.kind "listKind" (printf "%sList" $entry.kind) "plural" $entry.plural "singular" (lower $entry.kind)) }}
+{{- $version := dict }}
+{{- range $crd.spec.versions }}
+{{- if .storage }}{{- $version = deepCopy . }}{{- end }}
+{{- end }}
+{{- $_ := set $version "name" $api.version }}
+{{- $_ := set $crd.spec "versions" (list $version) }}
+---
+{{ toYaml $crd }}
+{{- end }}

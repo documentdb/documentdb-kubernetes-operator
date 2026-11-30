@@ -6,8 +6,9 @@
 // plugin/secret conventions that vary between operator products, and an Adapter
 // translates a product-specific custom resource into that neutral model. The
 // reconciler consumes the profile and a ClusterIntent, so it carries no
-// product-branding logic; each product supplies its own adapter without changing
-// the reconciler.
+// product-branding logic. Products using the shared API configure its existing
+// adapter with a declarative Definition; integrations with a different API can
+// still provide an adapter without changing the reconciler.
 package product
 
 // ProductProfile captures the product-varying identity and defaults for an
@@ -94,6 +95,9 @@ const (
 
 // PostgresProfile captures the product-wide PostgreSQL contract.
 type PostgresProfile struct {
+	// PinnedCatalogVersion is an explicit non-upgrading catalog policy.
+	// The definition loader restricts it to local-development definitions.
+	PinnedCatalogVersion string `json:"-"`
 	// Extension is the product extension mounted from the extension image.
 	Extension ExtensionSpec
 	// ExtensionVersionFormat controls extension comparison and spec/status

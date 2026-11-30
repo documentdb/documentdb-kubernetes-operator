@@ -24,10 +24,11 @@ import (
 // The logic lives in engine.PersistentVolumeReconciler.
 type PersistentVolumeReconciler struct {
 	client.Client
+	Adapter product.DocumentDBAdapter
 }
 
 func (r *PersistentVolumeReconciler) engine() *engine.PersistentVolumeReconciler[*dbv1.DocumentDB] {
-	return &engine.PersistentVolumeReconciler[*dbv1.DocumentDB]{Client: r.Client, Adapter: product.DocumentDBAdapter{}}
+	return &engine.PersistentVolumeReconciler[*dbv1.DocumentDB]{Client: r.Client, Adapter: r.Adapter}
 }
 
 // Package-level RBAC also covers PVC lifecycle operations performed by the

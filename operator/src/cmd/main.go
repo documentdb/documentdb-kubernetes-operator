@@ -29,6 +29,7 @@ import (
 	cnpgv1 "github.com/cloudnative-pg/cloudnative-pg/api/v1"
 	dbv1 "github.com/documentdb/documentdb-operator/api/v1"
 	"github.com/documentdb/documentdb-operator/internal/controller"
+	"github.com/documentdb/documentdb-operator/internal/product"
 	webhookhandler "github.com/documentdb/documentdb-operator/internal/webhook"
 	fleetv1alpha1 "go.goms.io/fleet-networking/api/v1alpha1"
 	// +kubebuilder:scaffold:imports
@@ -59,6 +60,10 @@ func main() {
 	var secureMetrics bool
 	var enableHTTP2 bool
 	var tlsOpts []func(*tls.Config)
+	var definitionPath string
+	var checkDefinition bool
+	flag.StringVar(&definitionPath, "product-definition", "", "Optional JSON definition for the common API, controllers and admission")
+	flag.BoolVar(&checkDefinition, "check-product-definition", false, "Validate a product definition without contacting Kubernetes")
 	flag.StringVar(&metricsAddr, "metrics-bind-address", "0", "The address the metrics endpoint binds to. "+
 		"Use :8443 for HTTPS or :8080 for HTTP, or leave as 0 to disable the metrics service.")
 	flag.StringVar(&probeAddr, "health-probe-bind-address", ":8081", "The address the probe endpoint binds to.")
@@ -83,6 +88,30 @@ func main() {
 	flag.Parse()
 
 	ctrl.SetLogger(zap.New(zap.UseFlagOptions(&opts)))
+	adapter := product.DocumentDBAdapter{}
+	leaderElectionID := "187ffea8.microsoft.com"
+	if definitionPath != "" {
+		definition, err := product.LoadDefinition(definitionPath)
+		if err != nil {
+			setupLog.Error(err, "invalid product definition")
+			os.Exit(1)
+		}
+		adapter.Definition = definition
+		scheme = runtime.NewScheme()
+		utilruntime.Must(clientgoscheme.AddToScheme(scheme))
+		utilruntime.Must(cnpgv1.AddToScheme(scheme))
+		utilruntime.Must(cmapi.AddToScheme(scheme))
+		utilruntime.Must(fleetv1alpha1.AddToScheme(scheme))
+		utilruntime.Must(definition.AddToScheme(scheme))
+		leaderElectionID = "operator." + definition.API.Group
+	} else if checkDefinition {
+		setupLog.Error(nil, "--check-product-definition requires --product-definition")
+		os.Exit(1)
+	}
+	if checkDefinition {
+		setupLog.Info("product definition validated", "product", adapter.Profile().Name)
+		return
+	}
 
 	// if the enable-http2 flag is false (the default), http/2 should be disabled
 	// due to its vulnerabilities. More specifically, disabling http/2 will
@@ -179,7 +208,7 @@ func main() {
 		WebhookServer:          webhookServer,
 		HealthProbeBindAddress: probeAddr,
 		LeaderElection:         enableLeaderElection,
-		LeaderElectionID:       "187ffea8.microsoft.com",
+		LeaderElectionID:       leaderElectionID,
 		// LeaderElectionReleaseOnCancel defines if the leader should step down voluntarily
 		// when the Manager ends. This requires the binary to immediately end when the
 		// Manager is stopped, otherwise, this setting is unsafe. Setting this significantly
@@ -198,8 +227,9 @@ func main() {
 	}
 
 	if err = (&controller.CertificateReconciler{
-		Client: mgr.GetClient(),
-		Scheme: mgr.GetScheme(),
+		Adapter: adapter,
+		Client:  mgr.GetClient(),
+		Scheme:  mgr.GetScheme(),
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "Certificate")
 		os.Exit(1)
@@ -213,6 +243,7 @@ func main() {
 	}
 
 	if err = (&controller.DocumentDBReconciler{
+		Adapter:   adapter,
 		Client:    mgr.GetClient(),
 		Scheme:    mgr.GetScheme(),
 		Config:    mgr.GetConfig(),
@@ -224,6 +255,7 @@ func main() {
 	}
 
 	if err = (&controller.BackupReconciler{
+		Adapter:  adapter,
 		Client:   mgr.GetClient(),
 		Scheme:   mgr.GetScheme(),
 		Recorder: mgr.GetEventRecorderFor("backup-controller"),
@@ -233,6 +265,7 @@ func main() {
 	}
 
 	if err = (&controller.ScheduledBackupReconciler{
+		Adapter:  adapter,
 		Client:   mgr.GetClient(),
 		Scheme:   mgr.GetScheme(),
 		Recorder: mgr.GetEventRecorderFor("scheduled-backup-controller"),
@@ -242,7 +275,8 @@ func main() {
 	}
 
 	if err = (&controller.PersistentVolumeReconciler{
-		Client: mgr.GetClient(),
+		Adapter: adapter,
+		Client:  mgr.GetClient(),
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "PersistentVolume")
 		os.Exit(1)
@@ -251,7 +285,7 @@ func main() {
 	// +kubebuilder:scaffold:builder
 
 	// Register the DocumentDB validating webhook
-	if err = (&webhookhandler.DocumentDBValidator{}).SetupWebhookWithManager(mgr); err != nil {
+	if err = (&webhookhandler.DocumentDBValidator{Adapter: adapter}).SetupWebhookWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create webhook", "webhook", "DocumentDB")
 		os.Exit(1)
 	}

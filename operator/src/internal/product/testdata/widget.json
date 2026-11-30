@@ -1,0 +1,53 @@
+{
+  "apiVersion": "operator.documentdb.io/product-definition/v1alpha1",
+  "api": {
+    "group": "widget.example.io",
+    "version": "v1alpha1",
+    "kind": "Database",
+    "plural": "databases"
+  },
+  "profile": {
+    "Name": "Widget",
+    "DefaultCredentialSecret": "widget-credentials",
+    "SidecarInjectorPlugin": "cnpg-i-sidecar-injector.documentdb.io",
+    "Postgres": {
+      "Extension": {
+        "Name": "widget",
+        "DynamicLibraryPath": ["lib"],
+        "ExtensionControlPath": ["share/extension"],
+        "LdLibraryPath": ["lib"]
+      },
+      "AdditionalLibraries": ["widget"],
+      "BootstrapSQL": ["CREATE EXTENSION widget"],
+      "PgHBA": ["host all widget 127.0.0.1/32 trust"]
+    },
+    "Gateway": {
+      "ContainerName": "widget-gateway",
+      "Port": 8443,
+      "Args": ["--config=/etc/widget/config.json"],
+      "UsernameEnv": "WIDGET_USER",
+      "PasswordEnv": "WIDGET_PASSWORD"
+    },
+    "Naming": {
+      "Domain": "widget.example.io",
+      "Kind": "Database",
+      "ServicePrefix": "widget-",
+      "OperatorName": "widget-operator",
+      "MetricClusterAttribute": "widget.cluster",
+      "HealthMetricName": "widget.postgres.up"
+    }
+  },
+  "images": {
+    "Postgres": "registry.example.invalid/postgres:18",
+    "PostgresExtension": "registry.example.invalid/widget-extension:proof",
+    "Gateway": "registry.example.invalid/widget-gateway:proof"
+  },
+  "postgres": {
+    "UID": 1000,
+    "GID": 1000,
+    "Parameters": {"work_mem": "4MB", "maintenance_work_mem": "8MB"}
+  },
+  "topology": {"Affinity": {"enablePodAntiAffinity": true, "podAntiAffinityType": "preferred"}},
+  "policy": {"localDevelopment": true, "minimumInstances": 1, "pinnedCatalog": "7.4"},
+  "endpoint": {"template": "https://{address}/", "serviceDNS": true}
+}

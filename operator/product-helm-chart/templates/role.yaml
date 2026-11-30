@@ -1,0 +1,85 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "product.name" . }}
+  labels:
+    app.kubernetes.io/name: {{ include "product.name" . }}
+    app.kubernetes.io/managed-by: "Helm"
+rules:
+- apiGroups: [{{ .Values.productDefinition.api.group | quote }}]
+  resources: [{{ .Values.productDefinition.api.plural | quote }}, {{ printf "%s/status" .Values.productDefinition.api.plural | quote }}, {{ printf "%s/finalizers" .Values.productDefinition.api.plural | quote }}]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+# Core API resources the operator creates / reconciles in user namespaces.
+# `pods,services,endpoints` need full CRUD because EnsureServiceAccount\
+# RoleAndRoleBinding (documentdb_controller.go) creates per-CR Roles
+# granting these to the CNPG cluster's SA. K8s RBAC escalation requires
+# the grantor (this operator) to already hold every verb being granted.
+- apiGroups: [""]
+  resources: ["pods", "services", "endpoints", "serviceaccounts", "configmaps", "persistentvolumeclaims"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+# `pods/exec` is a POST-only subresource; only `create` is meaningful.
+- apiGroups: [""]
+  resources: ["pods/exec"]
+  verbs: ["create"]
+- apiGroups: ["rbac.authorization.k8s.io"] # namespaced RBAC created by util.go (Roles/RoleBindings only)
+  resources: ["roles", "rolebindings"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+- apiGroups: ["coordination.k8s.io"] # leader election
+  resources: ["leases"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+- apiGroups: ["networking.fleet.azure.com"] # fleet permissions for multi-cluster services
+  resources: ["serviceexports", "multiclusterservices", "serviceimports", "internalserviceexports"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+# Secrets: certificate_controller reads cert-manager-issued TLS secrets to
+# stamp into Cluster spec. No controller writes Secrets.
+- apiGroups: [""]
+  resources: ["secrets"]
+  verbs: ["get", "list", "watch"]
+- apiGroups: ["postgresql.cnpg.io"]
+  resources: ["clusters", "publications", "subscriptions", "clusters/status"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+# cert-manager: certificate_controller Gets/Creates namespaced Certificates
+# and Issuers and Owns() them (which requires watch). It patches only its own
+# gateway Certificates, to add gateway Service DNS names they lack. It never
+# Deletes or sets Finalizers on cert-manager objects. ClusterIssuer is
+# referenced by name in CR spec but resolved by cert-manager itself.
+- apiGroups: ["cert-manager.io"]
+  resources: ["certificates"]
+  verbs: ["get", "list", "watch", "create", "patch"]
+- apiGroups: ["cert-manager.io"]
+  resources: ["issuers"]
+  verbs: ["get", "list", "watch", "create"]
+
+# Backup permissions
+- apiGroups: [{{ .Values.productDefinition.api.group | quote }}]
+  resources: ["backups", "backups/status", "backups/finalizers"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+# ScheduledBackup permissions
+- apiGroups: [{{ .Values.productDefinition.api.group | quote }}]
+  resources: ["scheduledbackups", "scheduledbackups/status", "scheduledbackups/finalizers"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+# CNPG Backup permissions
+- apiGroups: ["postgresql.cnpg.io"]
+  resources: ["backups", "backups/status"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+# VolumeSnapshotClass permissions
+- apiGroups: ["snapshot.storage.k8s.io"]
+  resources: ["volumesnapshotclasses"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+# PersistentVolume permissions for PV controller
+- apiGroups: [""]
+  resources: ["persistentvolumes"]
+  verbs: ["get", "list", "watch", "update", "patch"]
+# Nodes: read container runtime versions to decide whether new clusters can use
+# ImageVolume or must fall back to the combined image (imageMode=auto).
+- apiGroups: [""]
+  resources: ["nodes"]
+  verbs: ["get", "list"]
+# StorageClass permissions for PV controller (needed to check provisioner capabilities)
+- apiGroups: ["storage.k8s.io"]
+  resources: ["storageclasses"]
+  verbs: ["get", "list", "watch"]
+# Events permissions for PV retention warnings
+- apiGroups: [""]
+  resources: ["events"]
+  verbs: ["create", "patch"]

@@ -69,10 +69,17 @@ const DocumentDBCoreExtensionName = "documentdb_core"
 
 // DocumentDBAdapter is the first product adapter. It maps the DocumentDB custom
 // resource onto the product-neutral model consumed by the reconciler.
-type DocumentDBAdapter struct{}
+type DocumentDBAdapter struct {
+	Definition *Definition
+}
 
 // Profile returns the DocumentDB product profile.
-func (DocumentDBAdapter) Profile() ProductProfile {
+func (a DocumentDBAdapter) Profile() ProductProfile {
+	if a.Definition != nil {
+		profile := a.Definition.Profile
+		profile.Postgres.PinnedCatalogVersion = a.Definition.Policy.PinnedCatalog
+		return profile
+	}
 	return DocumentDBProfile()
 }
 
@@ -80,6 +87,12 @@ func (DocumentDBAdapter) Profile() ProductProfile {
 // product profile's repo and default. The resolution priority is shared across
 // products via util.ResolveComponentImage.
 func (a DocumentDBAdapter) ExtensionImage(db *dbv1.DocumentDB) string {
+	if a.Definition != nil {
+		if db.Spec.Image != nil && db.Spec.Image.DocumentDB != "" {
+			return db.Spec.Image.DocumentDB
+		}
+		return a.Definition.Images.PostgresExtension
+	}
 	p := a.Profile()
 	var explicit string
 	if db.Spec.Image != nil {
@@ -100,6 +113,9 @@ func (a DocumentDBAdapter) ExtensionImage(db *dbv1.DocumentDB) string {
 // the cluster runs in combined image mode. Change-stream images have no
 // combined counterpart, so the change-stream feature gate does not affect it.
 func (a DocumentDBAdapter) CombinedImage(db *dbv1.DocumentDB) string {
+	if a.Definition != nil {
+		return ""
+	}
 	var explicit string
 	if db.Spec.Image != nil {
 		explicit = db.Spec.Image.DocumentDB
@@ -110,6 +126,12 @@ func (a DocumentDBAdapter) CombinedImage(db *dbv1.DocumentDB) string {
 // GatewayImage resolves the gateway image for a DocumentDB instance using the
 // product profile's repo and default.
 func (a DocumentDBAdapter) GatewayImage(db *dbv1.DocumentDB) string {
+	if a.Definition != nil {
+		if db.Spec.Image != nil && db.Spec.Image.Gateway != "" {
+			return db.Spec.Image.Gateway
+		}
+		return a.Definition.Images.Gateway
+	}
 	p := a.Profile()
 	var explicit string
 	if db.Spec.Image != nil {
@@ -202,7 +224,7 @@ func (a DocumentDBAdapter) ToClusterIntent(db *dbv1.DocumentDB) ClusterIntent {
 		bootstrap.Recovery = &r
 	}
 
-	return ClusterIntent{
+	return a.applyDefinition(ClusterIntent{
 		Images: Images{
 			PostgresExtension:           a.ExtensionImage(db),
 			PostgresExtensionPullPolicy: ParsePullPolicy(os.Getenv(util.DOCUMENTDB_IMAGE_PULL_POLICY_ENV)),
@@ -238,7 +260,7 @@ func (a DocumentDBAdapter) ToClusterIntent(db *dbv1.DocumentDB) ClusterIntent {
 		SidecarInjectorPlugin: sidecarPlugin,
 		WALReplicaPlugin:      p.WALReplicaPlugin,
 		Product:               p,
-	}
+	}, db)
 }
 
 // compile-time assertion that DocumentDBAdapter satisfies the Adapter seam.
@@ -248,7 +270,13 @@ var _ Adapter = DocumentDBAdapter{}
 var _ ClusterAdapter[*dbv1.DocumentDB] = DocumentDBAdapter{}
 
 // New returns an empty DocumentDB custom resource.
-func (DocumentDBAdapter) New() *dbv1.DocumentDB { return &dbv1.DocumentDB{} }
+func (a DocumentDBAdapter) New() *dbv1.DocumentDB {
+	db := &dbv1.DocumentDB{}
+	if a.Definition != nil {
+		db.SetGroupVersionKind(a.Definition.GroupVersion().WithKind(a.Definition.API.Kind))
+	}
+	return db
+}
 
 // Intent is ToClusterIntent under the ClusterAdapter contract.
 func (a DocumentDBAdapter) Intent(db *dbv1.DocumentDB) ClusterIntent {
@@ -299,6 +327,9 @@ func (DocumentDBAdapter) SetStatus(db *dbv1.DocumentDB, s ClusterStatus) {
 // ConnectionString builds the MongoDB-protocol connection string for a
 // DocumentDB gateway.
 func (a DocumentDBAdapter) ConnectionString(db *dbv1.DocumentDB, host string, port int32, trustTLS bool) string {
+	if a.Definition != nil {
+		return a.Definition.endpoint(db, host, port)
+	}
 	secretName := db.Spec.DocumentDbCredentialSecret
 	if secretName == "" {
 		secretName = a.Profile().DefaultCredentialSecret

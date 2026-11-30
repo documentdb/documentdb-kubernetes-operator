@@ -16,6 +16,7 @@ import (
 type extensionPolicyAdapter struct {
 	product.DocumentDBAdapter
 	format product.ExtensionVersionFormat
+	pinned string
 }
 
 func (a extensionPolicyAdapter) Profile() product.ProductProfile {
@@ -23,7 +24,47 @@ func (a extensionPolicyAdapter) Profile() product.ProductProfile {
 	p.Name = "Widget"
 	p.Postgres.Extension.Name = "widget"
 	p.Postgres.ExtensionVersionFormat = a.format
+	p.Postgres.PinnedCatalogVersion = a.pinned
 	return p
+}
+
+func TestPinnedCatalogNeverAltersOrNormalizesVersion(t *testing.T) {
+	for _, tc := range []struct {
+		name, binary, installed, requested string
+		wantError                          bool
+	}{
+		{name: "exact opaque catalog", binary: "7.4", installed: "7.4"},
+		{name: "changed binary", binary: "7.5", installed: "7.4", wantError: true},
+		{name: "changed installed catalog", binary: "7.4", installed: "7.3", wantError: true},
+		{name: "missing catalog", binary: "7.4", wantError: true},
+		{name: "explicit upgrade", binary: "7.4", installed: "7.4", requested: "auto", wantError: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			scheme := newTestScheme(t)
+			db := reconcilableCluster()
+			db.Spec.SchemaVersion = tc.requested
+			c := newFakeClient(t, scheme, nil, db)
+			r, _ := newClusterReconciler(c, scheme, &sqlRecorder{})
+			r.Adapter = extensionPolicyAdapter{pinned: "7.4"}
+			r.SQLExecutor = func(_ context.Context, _ *cnpgv1.Cluster, statement string) (string, error) {
+				if !strings.Contains(statement, "pg_available_extensions") {
+					t.Fatalf("pinned product attempted SQL mutation: %s", statement)
+				}
+				return "default_version | installed_version\n---+---\n" + tc.binary + " | " + tc.installed + "\n(1 row)", nil
+			}
+			cluster := &cnpgv1.Cluster{Status: cnpgv1.ClusterStatus{
+				CurrentPrimary:  "db-1",
+				InstancesStatus: map[cnpgv1.PodStatus][]string{cnpgv1.PodHealthy: {"db-1"}},
+			}}
+			err := r.HandleExtensionUpgrade(context.Background(), cluster, db)
+			if (err != nil) != tc.wantError {
+				t.Fatalf("catalog verification error: %v, wantError=%v", err, tc.wantError)
+			}
+			if !tc.wantError && getDocumentDB(t, c).Status.SchemaVersion != "7.4" {
+				t.Fatal("opaque catalog version was rewritten")
+			}
+		})
+	}
 }
 
 func TestHandleExtensionUpgradeVersionPolicy(t *testing.T) {
