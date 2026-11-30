@@ -63,6 +63,7 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           args:
             - --product-definition=/config/runtime.json
+            - --leader-elect
           ports:
             - name: webhook
               containerPort: 9443

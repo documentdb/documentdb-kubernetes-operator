@@ -310,8 +310,8 @@ func (v *DocumentDBValidator) validateDefinitionPolicy(db *dbv1.DocumentDB) fiel
 		db.Spec.Image.DocumentDB != d.Images.PostgresExtension {
 		errors = append(errors, field.Forbidden(field.NewPath("spec", "image", "documentDB"), "the local non-upgrading definition fixes the extension image"))
 	}
-	if !d.Policy.LocalDevelopment && db.Spec.Affinity.PodAntiAffinityType == "preferred" {
-		errors = append(errors, field.Forbidden(field.NewPath("spec", "affinity"), "co-location requires a localDevelopment definition"))
+	if err := d.ValidateAffinity(v.Adapter.ToClusterIntent(db).Topology.Affinity); err != nil {
+		errors = append(errors, field.Forbidden(field.NewPath("spec", "affinity"), err.Error()))
 	}
 	return errors
 }

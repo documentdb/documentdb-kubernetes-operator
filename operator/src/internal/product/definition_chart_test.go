@@ -12,8 +12,14 @@ import (
 	"strings"
 	"testing"
 
+	dbv1 "github.com/documentdb/documentdb-operator/api/v1"
 	admissionv1 "k8s.io/api/admissionregistration/v1"
+	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
+	apiext "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions"
 	apiextv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+	structuralschema "k8s.io/apiextensions-apiserver/pkg/apiserver/schema"
+	structuraldefaulting "k8s.io/apiextensions-apiserver/pkg/apiserver/schema/defaulting"
 	"sigs.k8s.io/yaml"
 )
 
@@ -31,7 +37,9 @@ func TestDefinitionChartUsesCanonicalSchemaAndAdmissionIdentity(t *testing.T) {
 	}
 	values, err := json.Marshal(map[string]any{
 		"productDefinition": definition, "image": image,
-		"sidecarInjector": map[string]any{"enabled": true, "image": image},
+		"sidecarInjector":  map[string]any{"enabled": true, "image": image},
+		"replicaCount":     2,
+		"imagePullSecrets": []corev1.LocalObjectReference{{Name: "registry-login"}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -57,10 +65,15 @@ func TestDefinitionChartUsesCanonicalSchemaAndAdmissionIdentity(t *testing.T) {
 	var schema *apiextv1.CustomResourceValidation
 	for _, version := range canonical.Spec.Versions {
 		if version.Storage {
-			schema = version.Schema
+			schema = version.Schema.DeepCopy()
 		}
 	}
-	var clusters, backups, webhooks int
+	spec := schema.OpenAPIV3Schema.Properties["spec"]
+	imageSchema := spec.Properties["image"]
+	postgres := imageSchema.Properties["postgres"]
+	postgres.Default = nil
+	imageSchema.Properties["postgres"] = postgres
+	var clusters, backups, webhooks, managers, injectors int
 	for _, document := range strings.Split(string(output), "\n---\n") {
 		var identity struct{ Kind string }
 		if err := yaml.Unmarshal([]byte(document), &identity); err != nil {
@@ -81,6 +94,7 @@ func TestDefinitionChartUsesCanonicalSchemaAndAdmissionIdentity(t *testing.T) {
 				if crd.Spec.Names.Plural != definition.API.Plural || !reflect.DeepEqual(crd.Spec.Versions[0].Schema, schema) {
 					t.Fatal("product forked the shared cluster schema")
 				}
+				assertDefinitionImageDefaulting(t, crd.Spec.Versions[0].Schema.OpenAPIV3Schema, definition)
 			} else {
 				backups++
 			}
@@ -96,10 +110,71 @@ func TestDefinitionChartUsesCanonicalSchemaAndAdmissionIdentity(t *testing.T) {
 				hook.Rules[0].Resources[0] != definition.API.Plural {
 				t.Fatalf("admission does not match the common runtime registration: %+v", hook)
 			}
+		case "Deployment":
+			var deployment appsv1.Deployment
+			if err := yaml.Unmarshal([]byte(document), &deployment); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(deployment.Spec.Template.Spec.ImagePullSecrets,
+				[]corev1.LocalObjectReference{{Name: "registry-login"}}) {
+				t.Fatalf("private image credentials missing from %s/%s", deployment.Namespace, deployment.Name)
+			}
+			if strings.HasSuffix(deployment.Name, "-injector") {
+				injectors++
+			} else {
+				managers++
+				args := deployment.Spec.Template.Spec.Containers[0].Args
+				if *deployment.Spec.Replicas != 2 || !strings.Contains(strings.Join(args, " "), "--leader-elect") {
+					t.Fatal("multiple manager replicas can run without leader election")
+				}
+			}
 		}
 	}
-	if clusters != 1 || backups != 2 || webhooks != 1 {
-		t.Fatalf("missing shared resources: clusters=%d backups=%d webhooks=%d", clusters, backups, webhooks)
+	if clusters != 1 || backups != 2 || webhooks != 1 || managers != 1 || injectors != 1 {
+		t.Fatalf("missing shared resources: clusters=%d backups=%d webhooks=%d managers=%d injectors=%d",
+			clusters, backups, webhooks, managers, injectors)
+	}
+}
+
+func assertDefinitionImageDefaulting(t *testing.T, schema *apiextv1.JSONSchemaProps, definition *Definition) {
+	t.Helper()
+	var internal apiext.JSONSchemaProps
+	if err := apiextv1.Convert_v1_JSONSchemaProps_To_apiextensions_JSONSchemaProps(schema, &internal, nil); err != nil {
+		t.Fatal(err)
+	}
+	structural, err := structuralschema.NewStructural(&internal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, input := range []struct {
+		name, image, postgres string
+	}{
+		{"gateway only", `{"gateway":"registry.example.invalid/gateway:updated"}`, definition.Images.Postgres},
+		{"empty image object", `{}`, definition.Images.Postgres},
+		{"explicit PostgreSQL override", `{"gateway":"registry.example.invalid/gateway:updated","postgres":"registry.example.invalid/postgres:custom"}`, "registry.example.invalid/postgres:custom"},
+	} {
+		t.Run(input.name, func(t *testing.T) {
+			var object map[string]any
+			if err := json.Unmarshal([]byte(`{"spec":{"image":`+input.image+`}}`), &object); err != nil {
+				t.Fatal(err)
+			}
+			structuraldefaulting.Default(object, structural)
+			data, err := json.Marshal(object)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var db dbv1.DocumentDB
+			if err := json.Unmarshal(data, &db); err != nil {
+				t.Fatal(err)
+			}
+			actual := (DocumentDBAdapter{Definition: definition}).ToClusterIntent(&db).Images
+			if actual.Postgres != input.postgres {
+				t.Fatalf("API-server defaulting switched PostgreSQL: got %q, want %q", actual.Postgres, input.postgres)
+			}
+			if db.Spec.Image.Gateway != "" && actual.Gateway != db.Spec.Image.Gateway {
+				t.Fatal("gateway override was lost")
+			}
+		})
 	}
 }
 

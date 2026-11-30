@@ -12,21 +12,27 @@ example. Supply it as the `productDefinition` values object and pin manager
 and optional injector images with `image.repository` and `image.digest`.
 Install cert-manager and CloudNative-PG first; the injector namespace must
 already exist. The bundled injector retains its actual existing RPC identity.
+`imagePullSecrets` applies to both manager and injector pods; referenced Secrets
+must exist in both namespaces. Manager replicas use leader election.
 
 CRDs are rendered from exact copies of the canonical shared API schemas.
-Only group/version/kind/resource metadata changes; there is no product-specific
-schema or generated Go API. `make manifests` in `operator/src` automatically
+Rendering changes API identity and removes the legacy PostgreSQL image default,
+so partial image objects cannot override the definition's PostgreSQL image.
+All other schema properties remain shared; there is no product-specific schema
+or generated Go API. `make manifests` in `operator/src` automatically
 synchronizes these copies after regenerating canonical CRDs; `make schemas`
 here refreshes only the copies. Source-equality checks run without Helm, while
-the Helm contract test also checks rendered schema equality. CRDs are retained
-on uninstall.
+the Helm contract test also checks the narrowly scoped default overlay and
+API-server defaulting behavior. CRDs are retained on uninstall.
 
 For compatibility, the shared Go API and some JSON fields still carry their
 original DocumentDB names. A definition changes API identity, not serialization
 or schema semantics. Explicit unsupported cross-region/legacy version settings
 are rejected, not silently ignored. Local fixed-catalog definitions disable
 upgrades and verify the exact available and installed catalog versions without
-inventing a semantic version. Co-location requires `localDevelopment`.
+inventing a semantic version. Co-location requires `localDevelopment`; non-local
+definitions and effective cluster overrides require explicitly enabled, required
+pod anti-affinity.
 
 Validate a definition without Kubernetes:
 

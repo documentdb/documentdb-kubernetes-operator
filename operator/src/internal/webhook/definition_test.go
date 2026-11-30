@@ -8,9 +8,11 @@ import (
 	"encoding/json"
 	"testing"
 
+	cnpgv1 "github.com/cloudnative-pg/cloudnative-pg/api/v1"
 	dbv1 "github.com/documentdb/documentdb-operator/api/v1"
 	"github.com/documentdb/documentdb-operator/internal/product"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 )
 
@@ -96,11 +98,26 @@ func TestNonlocalDefinitionCannotBeRelaxedByClusterScheduling(t *testing.T) {
 		t.Fatal(err)
 	}
 	validator := &DocumentDBValidator{Adapter: product.DocumentDBAdapter{Definition: definition}}
-	db := validator.Adapter.New()
-	db.Spec.InstancesPerNode = 3
-	db.Spec.Affinity.PodAntiAffinityType = "preferred"
-	if errors := validator.validateDefinitionPolicy(db); len(errors) == 0 {
-		t.Fatal("a cluster override bypassed the definition's local-development scheduling restriction")
+	for name, input := range map[string]struct {
+		affinity cnpgv1.AffinityConfiguration
+		reject   bool
+	}{
+		"inherit definition":  {},
+		"explicit required":   {affinity: definition.Topology.Affinity},
+		"disabled required":   {affinity: cnpgv1.AffinityConfiguration{EnablePodAntiAffinity: ptr.To(false), PodAntiAffinityType: "required"}, reject: true},
+		"missing enable flag": {affinity: cnpgv1.AffinityConfiguration{PodAntiAffinityType: "required"}, reject: true},
+		"missing type":        {affinity: cnpgv1.AffinityConfiguration{EnablePodAntiAffinity: ptr.To(true)}, reject: true},
+		"preferred":           {affinity: cnpgv1.AffinityConfiguration{EnablePodAntiAffinity: ptr.To(true), PodAntiAffinityType: "preferred"}, reject: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			db := validator.Adapter.New()
+			db.Spec.InstancesPerNode = 3
+			db.Spec.Affinity = input.affinity
+			errors := validator.validateDefinitionPolicy(db)
+			if (len(errors) != 0) != input.reject {
+				t.Fatalf("effective scheduling policy was not enforced: %v", errors)
+			}
+		})
 	}
 }
 

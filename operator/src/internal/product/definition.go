@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 
+	cnpgv1 "github.com/cloudnative-pg/cloudnative-pg/api/v1"
 	dbv1 "github.com/documentdb/documentdb-operator/api/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -138,11 +139,20 @@ func (d *Definition) Validate() error {
 		(d.Postgres.UID != nil && (*d.Postgres.UID <= 0 || *d.Postgres.GID <= 0)) {
 		return fmt.Errorf("PostgreSQL UID/GID must be supplied together and be non-root")
 	}
-	if d.Topology.Affinity.PodAntiAffinityType == "preferred" && !d.Policy.LocalDevelopment {
-		return fmt.Errorf("co-located scheduling requires explicit localDevelopment")
+	if err := d.ValidateAffinity(d.Topology.Affinity); err != nil {
+		return err
 	}
 	if !strings.Contains(d.Endpoint.Template, "{address}") {
 		return fmt.Errorf("endpoint template must contain {address}")
+	}
+	return nil
+}
+
+// ValidateAffinity checks the effective scheduling contract, not just its type.
+func (d *Definition) ValidateAffinity(affinity cnpgv1.AffinityConfiguration) error {
+	if !d.Policy.LocalDevelopment &&
+		(affinity.EnablePodAntiAffinity == nil || !*affinity.EnablePodAntiAffinity || affinity.PodAntiAffinityType != "required") {
+		return fmt.Errorf("non-local definitions require explicitly enabled, required pod anti-affinity")
 	}
 	return nil
 }

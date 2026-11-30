@@ -10,6 +10,9 @@
 {{- if .storage }}{{- $version = deepCopy . }}{{- end }}
 {{- end }}
 {{- $_ := set $version "name" $api.version }}
+{{- if eq $entry.file "cluster" }}
+{{- $_ := unset $version.schema.openAPIV3Schema.properties.spec.properties.image.properties.postgres "default" }}
+{{- end }}
 {{- $_ := set $crd.spec "versions" (list $version) }}
 ---
 {{ toYaml $crd }}

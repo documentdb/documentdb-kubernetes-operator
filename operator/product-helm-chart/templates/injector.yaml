@@ -41,6 +41,10 @@ spec:
         app.kubernetes.io/instance: {{ include "product.name" . }}-injector
     spec:
       automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
