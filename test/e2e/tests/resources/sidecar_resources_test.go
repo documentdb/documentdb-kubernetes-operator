@@ -25,6 +25,10 @@ import (
 //	otel     = 48Mi request / 128Mi limit; cpu 50m req / 200m limit (monitoring on)
 //	postgres = 1024 − 192            = 832Mi   (monitoring off)
 //	postgres = 1024 − 192 − 128      = 704Mi   (monitoring on)
+//
+// The specs also check that the OTel collector mounts the data volume
+// read-only through an empty subPath, so its hostmetrics filesystem scraper
+// reports the volume's usage without seeing data files.
 const (
 	podEnvelope         = "1Gi"
 	wantGatewayMem      = "192Mi"
@@ -34,6 +38,10 @@ const (
 	wantOTelMemLimit    = "128Mi"
 	wantOTelCPURequest  = "50m"
 	wantOTelCPULimit    = "200m"
+
+	dataVolumeName        = "pgdata"
+	wantOTelDataMountPath = "/var/lib/otel/pgdata"
+	wantOTelDataSubPath   = "otel-statfs"
 )
 
 var _ = Describe("Sidecar memory carve-out",
@@ -100,6 +108,9 @@ var _ = Describe("Sidecar memory carve-out",
 				Expect(hasEnv(otel, "GOMEMLIMIT")).To(BeTrue(),
 					"otel collector should have a GOMEMLIMIT env var")
 
+				By("checking the collector's read-only data volume mount")
+				assertOTelDataVolumeMount(otel)
+
 				pg := containerByName(pod, postgresContainerName)
 				Expect(pg).ToNot(BeNil(), "postgres container present")
 				assertGuaranteedMemory(pg, wantPostgresWithMon)
@@ -148,4 +159,20 @@ func hasEnv(ctr *corev1.Container, name string) bool {
 		}
 	}
 	return false
+}
+
+// assertOTelDataVolumeMount asserts the collector mounts the PostgreSQL data
+// volume read-only through its own subPath.
+func assertOTelDataVolumeMount(otel *corev1.Container) {
+	GinkgoHelper()
+	var mount *corev1.VolumeMount
+	for i := range otel.VolumeMounts {
+		if otel.VolumeMounts[i].Name == dataVolumeName {
+			mount = &otel.VolumeMounts[i]
+		}
+	}
+	Expect(mount).ToNot(BeNil(), "otel collector mounts the %s volume", dataVolumeName)
+	Expect(mount.MountPath).To(Equal(wantOTelDataMountPath))
+	Expect(mount.SubPath).To(Equal(wantOTelDataSubPath))
+	Expect(mount.ReadOnly).To(BeTrue(), "otel collector data volume mount is read-only")
 }

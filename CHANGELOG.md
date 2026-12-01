@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Major Features
+- **Expanded OpenTelemetry sidecar metrics**: With `spec.monitoring.enabled: true`, every instance's sidecar now reports PostgreSQL uptime and shared-buffer block counters, plus replication lag and WAL receiver state on standbys (`documentdb.postgres.*`). The primary reports per-database collection, view, and index counts and storage size every 5 minutes (`documentdb.database.*`), with the database name in the `db.namespace` attribute. Every instance also reports its data volume usage and pod network I/O through the collector's `hostmetrics` receiver. The collector mounts the data volume read-only on an empty subdirectory, so it sees the volume's capacity and usage but none of its data files. Once the primary is healthy, the operator grants the `otel_monitor` role `USAGE` on the `documentdb_core`, `documentdb_api_internal`, and `documentdb_api_catalog` schemas so the metric queries can run, and it revokes the grants before removing the role when monitoring is disabled. The DocumentDB product profile enables these metrics and grants through `PostgresProfile.DocumentDBMetrics` and `PostgresProfile.MonitoringSchemas`; other products get neither unless they set them. The Prometheus exporter now keeps serving a series for 6 minutes after its last update. Because the collector configuration changes, monitored clusters perform one rolling restart after the operator upgrade. See the [Metrics Reference](docs/operator-public-documentation/v1/monitoring/metrics.md).
+
 ## [1.2.2] - 2026-11-24
 
 Operator security-hardening release. The default DocumentDB engine stays at `1.0.1` (extension schema `1.0-0`). The operator image now uses Azure Linux distroless instead of the Alpine dev container base; the operator, sidecar and Helm chart are released together. The CRDs are unchanged from `1.2.0`; when upgrading from `1.1.x` or earlier, apply the `1.2.2` CRDs before `helm upgrade`.

@@ -271,7 +271,11 @@ func (impl Implementation) reconcileMetadata(
 			})
 		}
 
-		otelSidecar := newOtelCollectorSidecar(configuration.OtelCollectorImage, configuration.OtelPasswordSecret)
+		otelSidecar := newOtelCollectorSidecar(
+			configuration.OtelCollectorImage,
+			configuration.OtelPasswordSecret,
+			podHasVolume(mutatedPod, dataVolumeName),
+		)
 		if resources := buildResources(
 			configuration.OTelCPURequest,
 			configuration.OTelCPULimit,
@@ -525,6 +529,31 @@ func injectGatewayOTelEnv(pod *corev1.Pod, containerName string) {
 const otelCollectorContainerName = "otel-collector"
 const otelMonitorRoleName = "otel_monitor"
 
+// dataVolumeName is the CloudNativePG volume that holds PGDATA. CNPG mounts
+// it at /var/lib/postgresql/data and keeps PGDATA in its pgdata subdirectory.
+const dataVolumeName = "pgdata"
+
+// otelDataVolumeMountPath is where the collector mounts the data volume. The
+// hostmetrics filesystem scraper in the operator's collector config
+// (operator/src/internal/otel/base_config.yaml) reports this mount point; keep
+// the two paths equal.
+const otelDataVolumeMountPath = "/var/lib/otel/pgdata"
+
+// otelDataVolumeSubPath is the directory the collector mounts from the data
+// volume. Kubelet creates it empty next to PGDATA, so statfs reports the
+// volume's capacity and usage while no data files are visible.
+const otelDataVolumeSubPath = "otel-statfs"
+
+// podHasVolume reports whether the pod declares a volume with the given name.
+func podHasVolume(pod *corev1.Pod, name string) bool {
+	for _, v := range pod.Spec.Volumes {
+		if v.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
 // gatewaySecurityContext returns the SecurityContext for the documentdb-gateway
 // sidecar: the shared PSA-restricted hardening plus an explicit UID/GID of
 // 1000, the non-root user the gateway image is built to run as.
@@ -541,7 +570,11 @@ func gatewaySecurityContext() *corev1.SecurityContext {
 // explicit UID so the upstream collector image keeps its own baked-in non-root
 // user (UID 10001); PSA "restricted" only requires runAsNonRoot, not a fixed
 // UID.
-func newOtelCollectorSidecar(image, passwordSecret string) *corev1.Container {
+//
+// When mountDataVolume is true, the container also mounts the data volume
+// read-only on an empty subPath so the hostmetrics filesystem scraper can
+// report the volume's usage.
+func newOtelCollectorSidecar(image, passwordSecret string, mountDataVolume bool) *corev1.Container {
 	container := &corev1.Container{
 		Name:  otelCollectorContainerName,
 		Image: image,
@@ -581,6 +614,14 @@ func newOtelCollectorSidecar(image, passwordSecret string) *corev1.Container {
 					Key:                  "password",
 				},
 			},
+		})
+	}
+	if mountDataVolume {
+		container.VolumeMounts = append(container.VolumeMounts, corev1.VolumeMount{
+			Name:      dataVolumeName,
+			MountPath: otelDataVolumeMountPath,
+			SubPath:   otelDataVolumeSubPath,
+			ReadOnly:  true,
 		})
 	}
 	return container

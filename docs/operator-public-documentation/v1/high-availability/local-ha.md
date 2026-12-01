@@ -244,6 +244,8 @@ Track replication health using PostgreSQL system views:
 kubectl exec -n documentdb my-documentdb-1 -- psql -U postgres -c "SELECT client_addr, state, sent_lsn, write_lsn, flush_lsn, replay_lsn FROM pg_stat_replication;"
 ```
 
+With `spec.monitoring.enabled: true`, each standby's OTel Collector sidecar also reports replication lag and WAL receiver state. See [PostgreSQL instance metrics](../monitoring/metrics.md#postgresql-instance).
+
 !!! tip "Alerting and Observability"
     For production monitoring, see the [CloudNative-PG Monitoring documentation](https://cloudnative-pg.io/documentation/current/monitoring/) which covers Prometheus metrics, Grafana dashboards, and alerting rules for failover detection.
 

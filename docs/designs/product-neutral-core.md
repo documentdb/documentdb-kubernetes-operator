@@ -132,6 +132,8 @@ DocumentDB wrappers.
 | Service name prefix, finalizer, labels | `NamingProfile` | `documentdb-service-`, `documentdb.io/...` |
 | OTel metric attribute | `NamingProfile` | `documentdb.cluster` |
 | OTel SQL health metric | `NamingProfile.HealthMetricName` | `documentdb.postgres.up` |
+| OTel SQL instance and catalog metrics | `PostgresProfile.DocumentDBMetrics` (off when false) | enabled (`documentdb.postgres.*`, `documentdb.database.*`) |
+| Monitoring role schema grants | `PostgresProfile.MonitoringSchemas` (skipped when empty) | `documentdb_core`, `documentdb_api_internal`, `documentdb_api_catalog` |
 | Admission error wording | `validation.Terms` | `documentDBVersion`, `spec.documentDBImage`, ... |
 
 ## Sidecar-injector gateway contract
