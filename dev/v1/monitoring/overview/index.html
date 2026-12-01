@@ -1636,7 +1636,7 @@
 
 <h1 id="monitoring-overview">Monitoring Overview<a class="headerlink" href="#monitoring-overview" title="Permanent link">&para;</a></h1>
 <p>DocumentDB monitoring is built around an opt-in OpenTelemetry Collector sidecar that the operator injects into each DocumentDB pod. The sidecar collects DocumentDB-owned, pod-local metrics and can export them to an OTLP backend, expose them for Prometheus scraping, or do both.</p>
-<p>Pod, container, and node resource metrics are Kubernetes platform metrics, not DocumentDB-specific metrics. Use your platform collector for those signals. If your cluster does not already collect them, the telemetry playground includes a reference kubeletstats DaemonSet you can deploy as an example.</p>
+<p>The sidecar also reports data volume usage and network I/O for its own pod. CPU, memory, and ephemeral storage metrics for pods and containers, and node metrics, are Kubernetes platform metrics, not DocumentDB-specific metrics. Use your platform collector for those signals. If your cluster does not already collect them, the telemetry playground includes a reference kubeletstats DaemonSet you can deploy as an example.</p>
 <h2 id="what-the-operator-owns">What the operator owns<a class="headerlink" href="#what-the-operator-owns" title="Permanent link">&para;</a></h2>
 <p>The operator-owned monitoring surface is intentionally narrow:</p>
 <table>
@@ -1657,7 +1657,11 @@
 </tr>
 <tr>
 <td>DocumentDB-specific metrics</td>
-<td>The sidecar emits pod-local metrics such as PostgreSQL health. Gateway application metrics will be documented when a public gateway image emits them.</td>
+<td>The sidecar emits pod-local metrics: PostgreSQL instance health and replication, per-database collection, index, and storage metrics, and data volume and pod network usage. See <a href="../metrics/#available-metrics">Available metrics</a> and <a href="../metrics/#other-metric-groups">Other metric groups</a> for the scope of gateway application metrics.</td>
+</tr>
+<tr>
+<td>Monitoring role grants</td>
+<td>The operator grants the sidecar's <code>otel_monitor</code> PostgreSQL role <code>USAGE</code> on the DocumentDB schemas that the metric queries need, and revokes the grants when you disable monitoring. The role has no access to document data. See <a href="../metrics/#monitoring-role-permissions">Monitoring role permissions</a>.</td>
 </tr>
 </tbody>
 </table>
@@ -1741,7 +1745,8 @@
 <a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="w">        </span><span class="nt">port</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">9188</span>
 </code></pre></div>
 <h2 id="pod-and-container-resource-metrics">Pod and container resource metrics<a class="headerlink" href="#pod-and-container-resource-metrics" title="Permanent link">&para;</a></h2>
-<p>CPU, memory, network, filesystem, and node metrics are collected from the Kubernetes platform, usually from kubelet, cAdvisor, a managed cloud agent, kube-prometheus-stack, or an OTel Collector DaemonSet. They are useful for operating DocumentDB, but they are not produced by the DocumentDB operator.</p>
+<p>The sidecar reports two pod-level resource signals itself: data volume usage and pod network I/O. See <a href="../metrics/#pod-filesystem-and-network">Pod filesystem and network</a>.</p>
+<p>CPU, memory, ephemeral storage, and node metrics are collected from the Kubernetes platform, usually from kubelet, cAdvisor, a managed cloud agent, kube-prometheus-stack, or an OTel Collector DaemonSet. They are useful for operating DocumentDB, but they are not produced by the DocumentDB operator.</p>
 <p>If your platform already collects these metrics, filter to DocumentDB pods or containers in that backend. For example, Prometheus metrics produced by an OTel kubeletstats collector commonly use filters like:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nv">k8s_container_name</span><span class="err">=~</span><span class="p">"</span><span class="s">postgres|documentdb-gateway</span><span class="p">"</span>
 </code></pre></div>
@@ -1780,6 +1785,7 @@
 <li>At least one exporter is configured under <code>spec.monitoring.exporter</code>.</li>
 <li>The pods include an <code>otel-collector</code> container.</li>
 <li>The sidecar logs do not show exporter connection errors: <code>kubectl logs &lt;pod&gt; -c otel-collector -n "$NS"</code>.</li>
+<li>If the sidecar reports only <code>documentdb.postgres.up</code> and the <code>system.*</code> metrics, the monitoring role does not have its schema grants yet. The operator applies them once the primary is healthy. Check the operator logs for <code>Failed to grant schema usage to the OTel monitoring role</code>.</li>
 </ul>
 <h2 id="telemetry-playground">Telemetry playground<a class="headerlink" href="#telemetry-playground" title="Permanent link">&para;</a></h2>
 <p>The <a href="https://github.com/documentdb/documentdb-kubernetes-operator/tree/main/documentdb-playground/telemetry/local"><code>documentdb-playground/telemetry/local/</code></a> directory contains a self-contained Kind-based playground. It installs the operator from the local working tree, deploys a DocumentDB cluster with monitoring enabled, applies the reference container-metrics DaemonSet, and provisions Prometheus plus Grafana as one demo stack.</p>

@@ -1136,9 +1136,60 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#postgresql-health" class="md-nav__link">
+  <a href="#postgresql-instance" class="md-nav__link">
     <span class="md-ellipsis">
-      PostgreSQL health
+      PostgreSQL instance
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#documentdb-catalog" class="md-nav__link">
+    <span class="md-ellipsis">
+      DocumentDB catalog
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pod-filesystem-and-network" class="md-nav__link">
+    <span class="md-ellipsis">
+      Pod filesystem and network
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Pod filesystem and network">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#data-volume" class="md-nav__link">
+    <span class="md-ellipsis">
+      Data volume
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#network" class="md-nav__link">
+    <span class="md-ellipsis">
+      Network
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#monitoring-role-permissions" class="md-nav__link">
+    <span class="md-ellipsis">
+      Monitoring role permissions
     </span>
   </a>
   
@@ -1150,9 +1201,9 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#planned-documentdb-metric-groups" class="md-nav__link">
+  <a href="#other-metric-groups" class="md-nav__link">
     <span class="md-ellipsis">
-      Planned DocumentDB metric groups
+      Other metric groups
     </span>
   </a>
   
@@ -1477,9 +1528,60 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#postgresql-health" class="md-nav__link">
+  <a href="#postgresql-instance" class="md-nav__link">
     <span class="md-ellipsis">
-      PostgreSQL health
+      PostgreSQL instance
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#documentdb-catalog" class="md-nav__link">
+    <span class="md-ellipsis">
+      DocumentDB catalog
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pod-filesystem-and-network" class="md-nav__link">
+    <span class="md-ellipsis">
+      Pod filesystem and network
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Pod filesystem and network">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#data-volume" class="md-nav__link">
+    <span class="md-ellipsis">
+      Data volume
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#network" class="md-nav__link">
+    <span class="md-ellipsis">
+      Network
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#monitoring-role-permissions" class="md-nav__link">
+    <span class="md-ellipsis">
+      Monitoring role permissions
     </span>
   </a>
   
@@ -1491,9 +1593,9 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#planned-documentdb-metric-groups" class="md-nav__link">
+  <a href="#other-metric-groups" class="md-nav__link">
     <span class="md-ellipsis">
-      Planned DocumentDB metric groups
+      Other metric groups
     </span>
   </a>
   
@@ -1529,25 +1631,38 @@
 <h1 id="metrics-reference">Metrics Reference<a class="headerlink" href="#metrics-reference" title="Permanent link">&para;</a></h1>
 <p>This page documents metrics that are part of the DocumentDB operator monitoring contract. OpenTelemetry metric names are canonical; each backend may render names and labels differently.</p>
 <h2 id="available-metrics">Available metrics<a class="headerlink" href="#available-metrics" title="Permanent link">&para;</a></h2>
-<h3 id="postgresql-health">PostgreSQL health<a class="headerlink" href="#postgresql-health" title="Permanent link">&para;</a></h3>
-<p>The sidecar runs a lightweight SQL health query against the local PostgreSQL container in each DocumentDB pod.</p>
+<p>The sidecar in each DocumentDB pod collects three groups of metrics:</p>
 <table>
 <thead>
 <tr>
-<th>OpenTelemetry metric</th>
-<th>Type</th>
-<th>Description</th>
+<th>Group</th>
+<th>Source</th>
+<th>Interval</th>
+<th>Reported by</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><code>documentdb.postgres.up</code></td>
-<td>Gauge</td>
-<td><code>1</code> when the local PostgreSQL container responds to the sidecar health query.</td>
+<td><a href="#postgresql-instance">PostgreSQL instance</a></td>
+<td>SQL queries against the local PostgreSQL server</td>
+<td>30 seconds</td>
+<td>Every instance</td>
+</tr>
+<tr>
+<td><a href="#documentdb-catalog">DocumentDB catalog</a></td>
+<td>SQL queries against the DocumentDB catalog</td>
+<td>5 minutes</td>
+<td>Primary only</td>
+</tr>
+<tr>
+<td><a href="#pod-filesystem-and-network">Pod filesystem and network</a></td>
+<td>OpenTelemetry Collector <code>hostmetrics</code> receiver</td>
+<td>30 seconds</td>
+<td>Every instance</td>
 </tr>
 </tbody>
 </table>
-<p>Common resource attributes include:</p>
+<p>Every metric carries these resource attributes:</p>
 <table>
 <thead>
 <tr>
@@ -1570,11 +1685,242 @@
 </tr>
 </tbody>
 </table>
-<p>When exported through the Prometheus exporter, this metric is commonly queried as:</p>
+<p>The Prometheus exporter turns attributes into labels, replaces dots with underscores, and adds unit and type suffixes to metric names. The tables below list both forms. For example:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nv">documentdb_postgres_up</span><span class="p">{</span><span class="nl">documentdb_cluster</span><span class="o">=</span><span class="p">"</span><span class="s">my-cluster</span><span class="p">"}</span>
 </code></pre></div>
-<h2 id="planned-documentdb-metric-groups">Planned DocumentDB metric groups<a class="headerlink" href="#planned-documentdb-metric-groups" title="Permanent link">&para;</a></h2>
-<p>The preview monitoring API is intentionally small while instrumentation lands. These areas are planned or out of scope for the current preview docs:</p>
+<h3 id="postgresql-instance">PostgreSQL instance<a class="headerlink" href="#postgresql-instance" title="Permanent link">&para;</a></h3>
+<p>Each instance reports these metrics for its local PostgreSQL server. Use <code>k8s.pod.name</code> to tell instances apart.</p>
+<table>
+<thead>
+<tr>
+<th>OpenTelemetry metric</th>
+<th>Prometheus name</th>
+<th>Type</th>
+<th>Unit</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>documentdb.postgres.up</code></td>
+<td><code>documentdb_postgres_up</code></td>
+<td>Gauge</td>
+<td></td>
+<td><code>1</code> each time the sidecar's health query to the local PostgreSQL server succeeds. The sidecar never reports <code>0</code>.</td>
+</tr>
+<tr>
+<td><code>documentdb.postgres.uptime</code></td>
+<td><code>documentdb_postgres_uptime_seconds</code></td>
+<td>Gauge</td>
+<td><code>s</code></td>
+<td>Time since the local PostgreSQL server started. Resets whenever PostgreSQL restarts, including restarts inside a running pod.</td>
+</tr>
+<tr>
+<td><code>documentdb.postgres.replication.lag</code></td>
+<td><code>documentdb_postgres_replication_lag_seconds</code></td>
+<td>Gauge</td>
+<td><code>s</code></td>
+<td>Standbys only. Time since the last replayed transaction, or <code>0</code> when the standby has replayed all the WAL it received.</td>
+</tr>
+<tr>
+<td><code>documentdb.postgres.replication.receiver.up</code></td>
+<td><code>documentdb_postgres_replication_receiver_up</code></td>
+<td>Gauge</td>
+<td></td>
+<td>Standbys only. <code>1</code> while the WAL receiver process runs, otherwise <code>0</code>.</td>
+</tr>
+<tr>
+<td><code>documentdb.postgres.blocks.hit</code></td>
+<td><code>documentdb_postgres_blocks_hit_total</code></td>
+<td>Counter</td>
+<td><code>{block}</code></td>
+<td>Blocks found in PostgreSQL shared buffers.</td>
+</tr>
+<tr>
+<td><code>documentdb.postgres.blocks.read</code></td>
+<td><code>documentdb_postgres_blocks_read_total</code></td>
+<td>Counter</td>
+<td><code>{block}</code></td>
+<td>Blocks read from outside shared buffers, including reads that the OS page cache serves.</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>When the local PostgreSQL server does not answer, the sidecar records no PostgreSQL instance metrics. The Prometheus exporter keeps serving their last values, including <code>1</code> for <code>documentdb_postgres_up</code>, for up to 6 minutes, and then the series disappear. Detect an unresponsive server from an uptime that stops increasing or a missing <code>documentdb_postgres_up</code> series, not from <code>documentdb_postgres_up == 0</code>.</li>
+<li>A standby that loses its connection to the primary also reports a lag of <code>0</code> once it has replayed everything it received. Read the lag together with <code>documentdb.postgres.replication.receiver.up</code>.</li>
+<li>The primary does not report the replication metrics. After a standby is promoted, the Prometheus exporter keeps serving its last replication values for up to 6 minutes.</li>
+<li>The block counters cover the PostgreSQL database that stores DocumentDB data. Compute the shared-buffer hit ratio from their rates.</li>
+</ul>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="c1"># Shared-buffer hit ratio per instance</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="kr">rate</span><span class="o">(</span><span class="nv">documentdb_postgres_blocks_hit_total</span><span class="p">[</span><span class="s">5m</span><span class="p">]</span><span class="o">)</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">  </span><span class="o">/</span><span class="w"> </span><span class="o">(</span><span class="kr">rate</span><span class="o">(</span><span class="nv">documentdb_postgres_blocks_hit_total</span><span class="p">[</span><span class="s">5m</span><span class="p">]</span><span class="o">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="kr">rate</span><span class="o">(</span><span class="nv">documentdb_postgres_blocks_read_total</span><span class="p">[</span><span class="s">5m</span><span class="p">]</span><span class="o">))</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="c1"># Standbys whose WAL receiver is not running</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="nv">documentdb_postgres_replication_receiver_up</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">0</span>
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="c1"># Instances whose PostgreSQL has not answered the sidecar for 2 minutes, before their series expire</span>
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="kr">changes</span><span class="o">(</span><span class="nv">documentdb_postgres_uptime_seconds</span><span class="p">[</span><span class="s">2m</span><span class="p">]</span><span class="o">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">0</span>
+<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a>
+<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="c1"># Pods whose PostgreSQL series have expired or never appeared</span>
+<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="k">count</span><span class="w"> </span><span class="k">by</span><span class="w"> </span><span class="o">(</span><span class="nv">k8s_namespace_name</span><span class="p">,</span><span class="w"> </span><span class="nv">documentdb_cluster</span><span class="p">,</span><span class="w"> </span><span class="nv">k8s_pod_name</span><span class="o">)</span><span class="w"> </span><span class="o">(</span><span class="nv">system_network_io_bytes_total</span><span class="o">)</span>
+<a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a><span class="w">  </span><span class="ow">unless</span><span class="w"> </span><span class="k">on</span><span class="w"> </span><span class="o">(</span><span class="nv">k8s_namespace_name</span><span class="p">,</span><span class="w"> </span><span class="nv">documentdb_cluster</span><span class="p">,</span><span class="w"> </span><span class="nv">k8s_pod_name</span><span class="o">)</span><span class="w"> </span><span class="nv">documentdb_postgres_up</span>
+</code></pre></div>
+<h3 id="documentdb-catalog">DocumentDB catalog<a class="headerlink" href="#documentdb-catalog" title="Permanent link">&para;</a></h3>
+<p>The primary reports these metrics; standbys report none. They describe user data only: the <code>admin</code>, <code>config</code>, and <code>local</code> databases and collections whose names start with <code>system.</code> are excluded.</p>
+<table>
+<thead>
+<tr>
+<th>OpenTelemetry metric</th>
+<th>Prometheus name</th>
+<th>Type</th>
+<th>Unit</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>documentdb.database.count</code></td>
+<td><code>documentdb_database_count</code></td>
+<td>Gauge</td>
+<td><code>{database}</code></td>
+<td>Number of user databases.</td>
+</tr>
+<tr>
+<td><code>documentdb.database.collection.count</code></td>
+<td><code>documentdb_database_collection_count</code></td>
+<td>Gauge</td>
+<td><code>{collection}</code></td>
+<td>Number of collections in the database, not counting views.</td>
+</tr>
+<tr>
+<td><code>documentdb.database.view.count</code></td>
+<td><code>documentdb_database_view_count</code></td>
+<td>Gauge</td>
+<td><code>{view}</code></td>
+<td>Number of views in the database.</td>
+</tr>
+<tr>
+<td><code>documentdb.database.index.count</code></td>
+<td><code>documentdb_database_index_count</code></td>
+<td>Gauge</td>
+<td><code>{index}</code></td>
+<td>Number of indexes in the database whose build has completed, including <code>_id</code> indexes.</td>
+</tr>
+<tr>
+<td><code>documentdb.database.storage.size</code></td>
+<td><code>documentdb_database_storage_size_bytes</code></td>
+<td>Gauge</td>
+<td><code>By</code></td>
+<td>On-disk size of the database's collections, excluding indexes. Matches <code>storageSize</code> from the <code>dbStats</code> command.</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>Every catalog metric except <code>documentdb.database.count</code> has a <code>db.namespace</code> attribute (<code>db_namespace</code> in Prometheus) that holds the database name. Database names leave the cluster with your metrics, and each database adds four series.</li>
+<li>After a switchover or failover, the new primary reports catalog metrics at its next collection, within 5 minutes. The Prometheus exporter on the former primary keeps serving its last values for up to 6 minutes, so aggregate across pods with <code>max</code> rather than <code>sum</code>.</li>
+<li>With OTLP push, the backend receives one data point per series every 5 minutes. In backends with a 5 minute lookback window, such as Prometheus, query over a longer range.</li>
+</ul>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># Storage size per database</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="k">max</span><span class="w"> </span><span class="k">by</span><span class="w"> </span><span class="o">(</span><span class="nv">k8s_namespace_name</span><span class="p">,</span><span class="w"> </span><span class="nv">documentdb_cluster</span><span class="p">,</span><span class="w"> </span><span class="nv">db_namespace</span><span class="o">)</span><span class="w"> </span><span class="o">(</span><span class="nv">documentdb_database_storage_size_bytes</span><span class="o">)</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="c1"># The same query for series ingested over OTLP</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="k">max</span><span class="w"> </span><span class="k">by</span><span class="w"> </span><span class="o">(</span><span class="nv">k8s_namespace_name</span><span class="p">,</span><span class="w"> </span><span class="nv">documentdb_cluster</span><span class="p">,</span><span class="w"> </span><span class="nv">db_namespace</span><span class="o">)</span><span class="w"> </span><span class="o">(</span><span class="nv">last_over_time</span><span class="o">(</span><span class="nv">documentdb_database_storage_size_bytes</span><span class="p">[</span><span class="s">10m</span><span class="p">]</span><span class="o">))</span>
+</code></pre></div>
+<h3 id="pod-filesystem-and-network">Pod filesystem and network<a class="headerlink" href="#pod-filesystem-and-network" title="Permanent link">&para;</a></h3>
+<p>The sidecar reads these metrics from inside its own pod with the OpenTelemetry Collector <code>hostmetrics</code> receiver. It needs no node-level collector or kubelet access. A node-level collector that runs the same receiver reports the same <code>system.*</code> names; the sidecar's series are the ones with the <code>documentdb.cluster</code> attribute.</p>
+<p>The <code>system.*</code> names and attributes come from OpenTelemetry Collector Contrib 0.149.0, the operator's default collector version. Upstream marks these metrics as Development stability, so other collector versions can rename them or change their attributes.</p>
+<h4 id="data-volume">Data volume<a class="headerlink" href="#data-volume" title="Permanent link">&para;</a></h4>
+<p>The operator mounts the PostgreSQL data volume into the sidecar read-only, on an empty subdirectory, at <code>/var/lib/otel/pgdata</code>. The sidecar sees the capacity and usage of the whole volume but none of its data files.</p>
+<table>
+<thead>
+<tr>
+<th>OpenTelemetry metric</th>
+<th>Prometheus name</th>
+<th>Type</th>
+<th>Unit</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>system.filesystem.usage</code></td>
+<td><code>system_filesystem_usage_bytes</code></td>
+<td>UpDownCounter</td>
+<td><code>By</code></td>
+<td>Data volume space by <code>state</code>: <code>used</code>, <code>free</code>, or <code>reserved</code>. <code>free</code> is the space available to PostgreSQL, as in the <code>Avail</code> column of <code>df</code>.</td>
+</tr>
+<tr>
+<td><code>system.filesystem.inodes.usage</code></td>
+<td><code>system_filesystem_inodes_usage</code></td>
+<td>UpDownCounter</td>
+<td><code>{inodes}</code></td>
+<td>Data volume inodes by <code>state</code>: <code>used</code> or <code>free</code>.</td>
+</tr>
+<tr>
+<td><code>system.filesystem.utilization</code></td>
+<td><code>system_filesystem_utilization_ratio</code></td>
+<td>Gauge</td>
+<td><code>1</code></td>
+<td>Fraction of the data volume in use, from <code>0</code> to <code>1</code>, as in the <code>Use%</code> column of <code>df</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>These series also carry <code>device</code>, <code>mode</code>, <code>mountpoint</code>, and <code>type</code> attributes. <code>mountpoint</code> is always <code>/var/lib/otel/pgdata</code>, and <code>mode</code> is <code>ro</code> because the sidecar's mount is read-only; PostgreSQL's own mount stays writable.</p>
+<h4 id="network">Network<a class="headerlink" href="#network" title="Permanent link">&para;</a></h4>
+<p>The sidecar shares the pod's network namespace, so these metrics count all pod traffic on each non-loopback interface (the <code>device</code> attribute, such as <code>eth0</code>): client traffic to the gateway, replication between instances, and metric export. Loopback traffic between the gateway, PostgreSQL, and the sidecar is excluded.</p>
+<table>
+<thead>
+<tr>
+<th>OpenTelemetry metric</th>
+<th>Prometheus name</th>
+<th>Type</th>
+<th>Unit</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>system.network.io</code></td>
+<td><code>system_network_io_bytes_total</code></td>
+<td>Counter</td>
+<td><code>By</code></td>
+<td>Bytes by <code>direction</code>: <code>receive</code> or <code>transmit</code>.</td>
+</tr>
+<tr>
+<td><code>system.network.packets</code></td>
+<td><code>system_network_packets_total</code></td>
+<td>Counter</td>
+<td><code>{packets}</code></td>
+<td>Packets by <code>direction</code>.</td>
+</tr>
+<tr>
+<td><code>system.network.errors</code></td>
+<td><code>system_network_errors_total</code></td>
+<td>Counter</td>
+<td><code>{errors}</code></td>
+<td>Errors by <code>direction</code>.</td>
+</tr>
+<tr>
+<td><code>system.network.dropped</code></td>
+<td><code>system_network_dropped_total</code></td>
+<td>Counter</td>
+<td><code>{packets}</code></td>
+<td>Dropped packets by <code>direction</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>Each pod reports 6 filesystem series, plus 8 network series per non-loopback interface.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="c1"># Free space on the data volume</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="nv">system_filesystem_usage_bytes</span><span class="p">{</span><span class="nl">documentdb_cluster</span><span class="o">=</span><span class="p">"</span><span class="s">my-cluster</span><span class="p">",</span><span class="w"> </span><span class="nl">state</span><span class="o">=</span><span class="p">"</span><span class="s">free</span><span class="p">"}</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="c1"># Pod network throughput in bytes per second</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="kr">rate</span><span class="o">(</span><span class="nv">system_network_io_bytes_total</span><span class="p">{</span><span class="nl">documentdb_cluster</span><span class="o">=</span><span class="p">"</span><span class="s">my-cluster</span><span class="p">"}[</span><span class="s">5m</span><span class="p">]</span><span class="o">)</span>
+</code></pre></div>
+<h3 id="monitoring-role-permissions">Monitoring role permissions<a class="headerlink" href="#monitoring-role-permissions" title="Permanent link">&para;</a></h3>
+<p>The sidecar connects to PostgreSQL as the <code>otel_monitor</code> role. Once the primary is healthy, the operator grants this role <code>USAGE</code> on the <code>documentdb_core</code>, <code>documentdb_api_internal</code>, and <code>documentdb_api_catalog</code> schemas. DocumentDB checks the first two for any query that calls a function or operator, and the catalog metrics read the third. The role has no access to the <code>documentdb_data</code> schema that stores documents.</p>
+<p>Until the grants apply, the sidecar reports only <code>documentdb.postgres.up</code> and the filesystem and network metrics. When you disable monitoring, the operator revokes the grants before it removes the role.</p>
+<h2 id="other-metric-groups">Other metric groups<a class="headerlink" href="#other-metric-groups" title="Permanent link">&para;</a></h2>
+<p>The inventory above covers the sidecar's SQL and hostmetrics receivers. Other telemetry sources have a separate scope:</p>
 <table>
 <thead>
 <tr>
@@ -1585,11 +1931,11 @@
 <tbody>
 <tr>
 <td>Gateway application metrics</td>
-<td>Planned. The sidecar can receive local OTLP from the gateway, but user-facing gateway metrics will be documented after a public gateway image emits them.</td>
+<td>The public gateway includes <a href="https://github.com/microsoft/nacelle">Nacelle</a> <code>server.connection.*</code> instrumentation. The sidecar can receive gateway OTLP, but gateway-emitted metrics are outside the inventory on this page.</td>
 </tr>
 <tr>
 <td>CNPG/PostgreSQL internals</td>
-<td>Out of preview scope. A future revision may expose a curated subset such as replication freshness, PostgreSQL availability, WAL health, and database size.</td>
+<td>The sidecar reports the curated PostgreSQL metrics listed above. Other CloudNativePG and PostgreSQL internals, such as WAL health, are out of preview scope.</td>
 </tr>
 <tr>
 <td>Operator controller metrics</td>
@@ -1598,7 +1944,7 @@
 </tbody>
 </table>
 <h2 id="pod-and-container-resource-metrics">Pod and container resource metrics<a class="headerlink" href="#pod-and-container-resource-metrics" title="Permanent link">&para;</a></h2>
-<p>Pod CPU, container memory, network I/O, filesystem usage, and node metrics are Kubernetes platform metrics. The DocumentDB operator does not install a node-level collector or grant kubelet permissions to DocumentDB pods.</p>
+<p>The sidecar reports the data volume usage and pod network I/O listed under <a href="#pod-filesystem-and-network">Pod filesystem and network</a>. CPU, memory, ephemeral storage, and node metrics are Kubernetes platform metrics. The DocumentDB operator does not install a node-level collector or grant kubelet permissions to DocumentDB pods.</p>
 <p>Use your existing platform collector, managed cloud agent, kube-prometheus-stack, or OTel Collector DaemonSet for these metrics. Filter that data to DocumentDB workloads using pod or container attributes such as:</p>
 <table>
 <thead>

@@ -2234,6 +2234,7 @@
 <div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="c1"># View streaming replication status (run on primary)</span>
 <a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>kubectl<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>-n<span class="w"> </span>documentdb<span class="w"> </span>my-documentdb-1<span class="w"> </span>--<span class="w"> </span>psql<span class="w"> </span>-U<span class="w"> </span>postgres<span class="w"> </span>-c<span class="w"> </span><span class="s2">"SELECT client_addr, state, sent_lsn, write_lsn, flush_lsn, replay_lsn FROM pg_stat_replication;"</span>
 </code></pre></div>
+<p>With <code>spec.monitoring.enabled: true</code>, each standby's OTel Collector sidecar also reports replication lag and WAL receiver state. See <a href="../../monitoring/metrics/#postgresql-instance">PostgreSQL instance metrics</a>.</p>
 <div class="admonition tip">
 <p class="admonition-title">Alerting and Observability</p>
 <p>For production monitoring, see the <a href="https://cloudnative-pg.io/documentation/current/monitoring/">CloudNative-PG Monitoring documentation</a> which covers Prometheus metrics, Grafana dashboards, and alerting rules for failover detection.</p>
