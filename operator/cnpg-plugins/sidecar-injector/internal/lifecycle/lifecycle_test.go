@@ -504,15 +504,37 @@ func TestHardenedSecurityContext_NoForcedUID(t *testing.T) {
 }
 
 // TestGatewaySecurityContext_PSARestrictedAsUID1000 asserts the gateway sidecar
-// is PSA restricted and pinned to the non-root UID/GID 1000 its image expects.
+// is PSA restricted and pinned to the non-root UID/GID 1000 its image expects
+// when CloudNativePG pins the pod's user, as it does wherever the cluster has
+// no SecurityContextConstraints.
 func TestGatewaySecurityContext_PSARestrictedAsUID1000(t *testing.T) {
-	sc := gatewaySecurityContext()
+	postgresUID := int64(26)
+	pod := &corev1.Pod{Spec: corev1.PodSpec{SecurityContext: &corev1.PodSecurityContext{RunAsUser: &postgresUID}}}
+	sc := gatewaySecurityContext(pod)
 	assertPSARestricted(t, "gatewaySecurityContext", sc)
 	if sc.RunAsUser == nil || *sc.RunAsUser != 1000 {
 		t.Errorf("gateway must run as UID 1000, got %v", sc.RunAsUser)
 	}
 	if sc.RunAsGroup == nil || *sc.RunAsGroup != 1000 {
 		t.Errorf("gateway must run as GID 1000, got %v", sc.RunAsGroup)
+	}
+}
+
+// TestGatewaySecurityContext_PlatformAssignedUID asserts the gateway sidecar
+// pins no UID/GID when CloudNativePG leaves the pod's user to the platform
+// (OpenShift's SecurityContextConstraints), so the restricted-v2 SCC can assign
+// one from the namespace's range instead of rejecting the pod, and that it
+// stays PSA restricted.
+func TestGatewaySecurityContext_PlatformAssignedUID(t *testing.T) {
+	for name, pod := range map[string]*corev1.Pod{
+		"no pod securityContext":                {},
+		"pod securityContext without runAsUser": {Spec: corev1.PodSpec{SecurityContext: &corev1.PodSecurityContext{}}},
+	} {
+		sc := gatewaySecurityContext(pod)
+		assertPSARestricted(t, name, sc)
+		if sc.RunAsUser != nil || sc.RunAsGroup != nil {
+			t.Errorf("%s: gateway must leave the UID/GID to the platform, got %v/%v", name, sc.RunAsUser, sc.RunAsGroup)
+		}
 	}
 }
 

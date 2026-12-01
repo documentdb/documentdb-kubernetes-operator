@@ -37,7 +37,8 @@ RUN chmod +x \
       /usr/bin/documentdb_gateway \
       /home/documentdb/gateway/scripts/utils.sh \
       /home/documentdb/gateway/scripts/gateway_entrypoint.sh && \
-    chown -R documentdb:documentdb /home/documentdb
+    chown -R documentdb:0 /home/documentdb && \
+    chmod -R g=u /home/documentdb
 
 USER documentdb
 WORKDIR /home/documentdb/gateway
