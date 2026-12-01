@@ -88,65 +88,59 @@ func (a DocumentDBAdapter) Profile() ProductProfile {
 // product profile's repo and default. The resolution priority is shared across
 // products via util.ResolveComponentImage.
 func (a DocumentDBAdapter) ExtensionImage(db *dbv1.DocumentDB) string {
-	if a.Definition != nil {
-		if db.Spec.Image != nil && db.Spec.Image.DocumentDB != "" {
-			return db.Spec.Image.DocumentDB
-		}
-		return a.Definition.Images.PostgresExtension
-	}
-	p := a.Profile()
-	var explicit string
-	if db.Spec.Image != nil {
-		explicit = db.Spec.Image.DocumentDB
-	}
-	return util.ResolveComponentImage(
-		p.ExtensionImageRepo,
-		p.DefaultTag,
-		explicit,
-		db.Spec.DocumentDBVersion,
-		os.Getenv(util.DOCUMENTDB_VERSION_ENV),
-		util.CHANGESTREAM_DOCUMENTDB_IMAGE,
-		dbv1.IsFeatureGateEnabled(db, dbv1.FeatureGateChangeStreams),
-	)
+	return a.resolveImages(db).PostgresExtension
 }
 
 // CombinedImage resolves the combined PostgreSQL + DocumentDB image used when
 // the cluster runs in combined image mode. Change-stream images have no
 // combined counterpart, so the change-stream feature gate does not affect it.
 func (a DocumentDBAdapter) CombinedImage(db *dbv1.DocumentDB) string {
-	if a.Definition != nil {
-		return ""
-	}
-	var explicit string
-	if db.Spec.Image != nil {
-		explicit = db.Spec.Image.DocumentDB
-	}
-	return util.CombinedImage(explicit, db.Spec.DocumentDBVersion, os.Getenv(util.DOCUMENTDB_VERSION_ENV))
+	return a.resolveImages(db).Combined
 }
 
 // GatewayImage resolves the gateway image for a DocumentDB instance using the
 // product profile's repo and default.
 func (a DocumentDBAdapter) GatewayImage(db *dbv1.DocumentDB) string {
-	if a.Definition != nil {
-		if db.Spec.Image != nil && db.Spec.Image.Gateway != "" {
-			return db.Spec.Image.Gateway
-		}
-		return a.Definition.Images.Gateway
-	}
-	p := a.Profile()
-	var explicit string
+	return a.resolveImages(db).Gateway
+}
+
+func (a DocumentDBAdapter) resolveImages(db *dbv1.DocumentDB) Images {
+	var explicit dbv1.ImageSpec
 	if db.Spec.Image != nil {
-		explicit = db.Spec.Image.Gateway
+		explicit = *db.Spec.Image
 	}
-	return util.ResolveComponentImage(
-		p.GatewayImageRepo,
-		p.DefaultTag,
-		explicit,
-		db.Spec.DocumentDBVersion,
-		os.Getenv(util.DOCUMENTDB_VERSION_ENV),
-		util.CHANGESTREAM_GATEWAY_IMAGE,
-		dbv1.IsFeatureGateEnabled(db, dbv1.FeatureGateChangeStreams),
-	)
+	var images Images
+	if a.Definition != nil {
+		images = a.Definition.Images
+		images.Combined = ""
+	} else {
+		p := a.Profile()
+		version := os.Getenv(util.DOCUMENTDB_VERSION_ENV)
+		changeStreams := dbv1.IsFeatureGateEnabled(db, dbv1.FeatureGateChangeStreams)
+		images = Images{
+			PostgresExtension: util.ResolveComponentImage(p.ExtensionImageRepo, p.DefaultTag, "", db.Spec.DocumentDBVersion,
+				version, util.CHANGESTREAM_DOCUMENTDB_IMAGE, changeStreams),
+			Gateway: util.ResolveComponentImage(p.GatewayImageRepo, p.DefaultTag, "", db.Spec.DocumentDBVersion,
+				version, util.CHANGESTREAM_GATEWAY_IMAGE, changeStreams),
+			Combined:                    util.CombinedImage(explicit.DocumentDB, db.Spec.DocumentDBVersion, version),
+			Postgres:                    util.PostgresImage(),
+			PostgresExtensionPullPolicy: ParsePullPolicy(os.Getenv(util.DOCUMENTDB_IMAGE_PULL_POLICY_ENV)),
+			GatewayPullPolicy:           os.Getenv(util.GATEWAY_IMAGE_PULL_POLICY_ENV),
+		}
+	}
+	if explicit.Postgres != "" {
+		images.Postgres = explicit.Postgres
+	}
+	if explicit.DocumentDB != "" {
+		images.PostgresExtension = explicit.DocumentDB
+	}
+	if explicit.Gateway != "" {
+		images.Gateway = explicit.Gateway
+	}
+	if a.Definition == nil || db.Spec.ImagePullSecrets != nil {
+		images.PullSecrets = db.Spec.ImagePullSecrets
+	}
+	return images
 }
 
 // DocumentDBResources maps spec.resource of a DocumentDB onto the neutral
@@ -185,17 +179,6 @@ func (a DocumentDBAdapter) ToClusterIntent(db *dbv1.DocumentDB) ClusterIntent {
 		sidecarPlugin = db.Spec.Plugins.SidecarInjectorName
 	}
 
-	var postgresImage string
-	if db.Spec.Image != nil && db.Spec.Image.Postgres != "" {
-		// A CR-pinned operand image wins.
-		postgresImage = db.Spec.Image.Postgres
-	} else {
-		// Otherwise use the operator-level default (POSTGRES_IMAGE env). When that
-		// is empty the field stays empty and CloudNativePG applies its built-in
-		// operand default.
-		postgresImage = util.PostgresImage()
-	}
-
 	pg := Postgres{
 		LogLevel:  db.Spec.LogLevel,
 		StopDelay: db.Spec.Timeouts.StopDelay,
@@ -226,15 +209,7 @@ func (a DocumentDBAdapter) ToClusterIntent(db *dbv1.DocumentDB) ClusterIntent {
 	}
 
 	return a.applyDefinition(ClusterIntent{
-		Images: Images{
-			PostgresExtension:           a.ExtensionImage(db),
-			PostgresExtensionPullPolicy: ParsePullPolicy(os.Getenv(util.DOCUMENTDB_IMAGE_PULL_POLICY_ENV)),
-			Combined:                    a.CombinedImage(db),
-			Gateway:                     a.GatewayImage(db),
-			GatewayPullPolicy:           os.Getenv(util.GATEWAY_IMAGE_PULL_POLICY_ENV),
-			Postgres:                    postgresImage,
-			PullSecrets:                 db.Spec.ImagePullSecrets,
-		},
+		Images: a.resolveImages(db),
 		Topology: Topology{
 			Instances: db.Spec.InstancesPerNode,
 			Affinity:  db.Spec.Affinity,

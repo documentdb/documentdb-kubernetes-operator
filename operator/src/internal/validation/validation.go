@@ -14,7 +14,6 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/apimachinery/pkg/util/validation/field"
-	"k8s.io/apimachinery/pkg/util/version"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 
@@ -42,38 +41,7 @@ type VersionPolicy struct {
 }
 
 func (p VersionPolicy) ImageVersion(ref string) string {
-	if p.Format != product.ExtensionVersionSemver {
-		return ImageTagSemver(ref)
-	}
-	tag := util.ReleaseVersionTag(ref)
-	if _, err := version.ParseSemantic(tag); err != nil {
-		return ""
-	}
-	return tag
-}
-
-func (p VersionPolicy) compare(first, second string) (int, error) {
-	if p.Format == product.ExtensionVersionDocumentDB {
-		return util.CompareExtensionVersions(util.SemverToExtensionVersion(first), util.SemverToExtensionVersion(second))
-	}
-	if p.Format != product.ExtensionVersionSemver {
-		return 0, fmt.Errorf("unsupported extension version format %d", p.Format)
-	}
-	a, err := version.ParseSemantic(first)
-	if err != nil {
-		return 0, err
-	}
-	b, err := version.ParseSemantic(second)
-	if err != nil {
-		return 0, err
-	}
-	if a.LessThan(b) {
-		return -1, nil
-	}
-	if b.LessThan(a) {
-		return 1, nil
-	}
-	return 0, nil
+	return (product.VersionPolicy{Format: p.Format}).ImageVersion(ref)
 }
 
 // ExtractSemver returns the leading "X.Y.Z" portion from a tag string,
@@ -121,7 +89,7 @@ func (p VersionPolicy) SchemaVersionNotExceedsBinary(schemaVersion, binaryVersio
 		)}
 	}
 
-	cmp, err := p.compare(schemaVersion, binaryVersion)
+	cmp, err := (product.VersionPolicy{Format: p.Format}).CompareSchemaVersions(schemaVersion, binaryVersion)
 	if err != nil {
 		return field.ErrorList{field.Invalid(
 			path,
@@ -153,7 +121,7 @@ func (p VersionPolicy) ImageRollback(installedSchemaVersion, newBinaryVersion st
 		return nil
 	}
 
-	cmp, err := p.compare(newBinaryVersion, installedSchemaVersion)
+	cmp, err := (product.VersionPolicy{Format: p.Format}).CompareSchemaVersions(newBinaryVersion, installedSchemaVersion)
 	if err != nil {
 		return field.ErrorList{field.Forbidden(
 			field.NewPath("spec"),
@@ -294,7 +262,7 @@ func (p VersionPolicy) CompareBinaryToSchema(binaryVersion, schemaVersion string
 		}, nil
 	}
 
-	cmp, err := p.compare(binaryVersion, schemaVersion)
+	cmp, err := (product.VersionPolicy{Format: p.Format}).CompareSchemaVersions(binaryVersion, schemaVersion)
 	if err != nil {
 		return admission.Warnings{
 			fmt.Sprintf("cannot compare %s %s with the %s's schema version %s: %v; compatibility not verified",

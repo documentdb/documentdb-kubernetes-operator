@@ -205,22 +205,6 @@ func (a DocumentDBAdapter) applyDefinition(intent ClusterIntent, db *dbv1.Docume
 	if reflect.DeepEqual(db.Spec.Affinity, Topology{}.Affinity) {
 		intent.Topology.Affinity = d.Topology.Affinity
 	}
-	intent.Images = d.Images
-	if db.Spec.Image != nil {
-		if db.Spec.Image.Postgres != "" {
-			intent.Images.Postgres = db.Spec.Image.Postgres
-		}
-		if db.Spec.Image.DocumentDB != "" {
-			intent.Images.PostgresExtension = db.Spec.Image.DocumentDB
-		}
-		if db.Spec.Image.Gateway != "" {
-			intent.Images.Gateway = db.Spec.Image.Gateway
-		}
-	}
-	if db.Spec.ImagePullSecrets != nil {
-		intent.Images.PullSecrets = db.Spec.ImagePullSecrets
-	}
-	intent.Images.Combined = ""
 	return intent
 }
 

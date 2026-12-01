@@ -42,13 +42,16 @@ var (
 )
 
 func init() {
-	utilruntime.Must(clientgoscheme.AddToScheme(scheme))
-
+	registerCommonScheme(scheme)
 	utilruntime.Must(dbv1.AddToScheme(scheme))
-	utilruntime.Must(cnpgv1.AddToScheme(scheme))
-	utilruntime.Must(cmapi.AddToScheme(scheme))
-	utilruntime.Must(fleetv1alpha1.AddToScheme(scheme))
 	// +kubebuilder:scaffold:scheme
+}
+
+func registerCommonScheme(target *runtime.Scheme) {
+	utilruntime.Must(clientgoscheme.AddToScheme(target))
+	utilruntime.Must(cnpgv1.AddToScheme(target))
+	utilruntime.Must(cmapi.AddToScheme(target))
+	utilruntime.Must(fleetv1alpha1.AddToScheme(target))
 }
 
 // nolint:gocyclo
@@ -331,10 +334,7 @@ func configureProduct(path string, checkOnly bool) (product.DocumentDBAdapter, *
 	}
 	adapter.Definition = definition
 	configured := runtime.NewScheme()
-	utilruntime.Must(clientgoscheme.AddToScheme(configured))
-	utilruntime.Must(cnpgv1.AddToScheme(configured))
-	utilruntime.Must(cmapi.AddToScheme(configured))
-	utilruntime.Must(fleetv1alpha1.AddToScheme(configured))
+	registerCommonScheme(configured)
 	utilruntime.Must(definition.AddToScheme(configured))
 	return adapter, configured, "operator." + definition.API.Group, nil
 }

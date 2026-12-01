@@ -11,7 +11,7 @@ import (
 	cnpgv1 "github.com/cloudnative-pg/cloudnative-pg/api/v1"
 
 	"github.com/documentdb/documentdb-operator/internal/cnpg"
-	"github.com/documentdb/documentdb-operator/internal/validation"
+	"github.com/documentdb/documentdb-operator/internal/product"
 )
 
 func (r *ClusterReconciler[T]) validateImageUpdate(ctx context.Context, current, desired *cnpgv1.Cluster, obj T) error {
@@ -51,13 +51,13 @@ func (r *ClusterReconciler[T]) validateImageUpdate(ctx context.Context, current,
 		return fmt.Errorf("changing the extension image of an existing pinned-catalog cluster is unsupported")
 	}
 
-	policy := validation.VersionPolicy{Format: pg.ExtensionVersionFormat}
+	policy := product.VersionPolicy{Format: pg.ExtensionVersionFormat}
 	binaryVersion := policy.ImageVersion(target.ImageVolumeSource.Reference)
 	if binaryVersion == "" {
 		return fmt.Errorf("cannot verify extension image compatibility: the new image must have a versioned tag without a digest")
 	}
-	if errors := policy.ImageRollback(r.Adapter.Status(obj).SchemaVersion, binaryVersion); len(errors) != 0 {
-		return fmt.Errorf("extension image update blocked: %s", errors.ToAggregate())
+	if err := validateImageSchemaCompatibility(policy, binaryVersion, r.Adapter.Status(obj).SchemaVersion); err != nil {
+		return err
 	}
 	// Status may lag an ALTER EXTENSION that committed before its status update
 	// failed. Only the live catalog can authorize changing the binary.
@@ -74,8 +74,19 @@ func (r *ClusterReconciler[T]) validateImageUpdate(ctx context.Context, current,
 		return fmt.Errorf("cannot verify extension image compatibility: installed extension catalog is unknown")
 	}
 	schemaVersion := r.extensionVersionToSemver(installedVersion)
-	if errors := policy.ImageRollback(schemaVersion, binaryVersion); len(errors) != 0 {
-		return fmt.Errorf("extension image update blocked: %s", errors.ToAggregate())
+	return validateImageSchemaCompatibility(policy, binaryVersion, schemaVersion)
+}
+
+func validateImageSchemaCompatibility(policy product.VersionPolicy, binary, schema string) error {
+	if schema == "" {
+		return nil
+	}
+	comparison, err := policy.CompareSchemaVersions(binary, schema)
+	if err != nil {
+		return fmt.Errorf("cannot verify extension image compatibility: %w", err)
+	}
+	if comparison < 0 {
+		return fmt.Errorf("extension image update blocked: binary version %s is older than installed schema version %s", binary, schema)
 	}
 	return nil
 }

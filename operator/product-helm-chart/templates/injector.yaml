@@ -12,11 +12,7 @@
 {{- if ne .Values.productDefinition.profile.SidecarInjectorPlugin "cnpg-i-sidecar-injector.documentdb.io" }}
 {{- fail "the bundled injector implements cnpg-i-sidecar-injector.documentdb.io; use an external plugin for another RPC identity" }}
 {{- end }}
-{{- $image := required "sidecarInjector.image.repository is required" .Values.sidecarInjector.image.repository }}
-{{- $digest := required "sidecarInjector.image.digest is required" .Values.sidecarInjector.image.digest }}
-{{- if not (regexMatch "^sha256:[a-f0-9]{64}$" $digest) }}
-{{- fail "sidecarInjector.image.digest must be a sha256 digest" }}
-{{- end }}
+{{- $image := include "product.image" (dict "image" .Values.sidecarInjector.image "prefix" "sidecarInjector.image") }}
 apiVersion: v1
 kind: Service
 metadata:
@@ -63,7 +59,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: injector
-          image: "{{ $image }}@{{ $digest }}"
+          image: {{ $image | quote }}
           imagePullPolicy: IfNotPresent
           args:
             - plugin

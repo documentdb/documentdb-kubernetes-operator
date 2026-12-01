@@ -3,10 +3,10 @@
 {{- end -}}
 
 {{- define "product.image" -}}
-{{- $repo := required "image.repository is required" .Values.image.repository -}}
-{{- $digest := required "image.digest is required; use an approved immutable image" .Values.image.digest -}}
+{{- $repo := required (printf "%s.repository is required" .prefix) .image.repository -}}
+{{- $digest := required (printf "%s.digest is required; use an approved immutable image" .prefix) .image.digest -}}
 {{- if not (regexMatch "^sha256:[a-f0-9]{64}$" $digest) -}}
-{{- fail "image.digest must be a sha256 digest" -}}
+{{- fail (printf "%s.digest must be a sha256 digest" .prefix) -}}
 {{- end -}}
 {{- printf "%s@%s" $repo $digest -}}
 {{- end -}}

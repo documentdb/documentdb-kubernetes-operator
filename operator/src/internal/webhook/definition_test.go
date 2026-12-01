@@ -59,14 +59,7 @@ func TestSharedAdmissionDefinitionPolicy(t *testing.T) {
 }
 
 func TestDefinitionImageParticipatesInCommonVersionGuards(t *testing.T) {
-	definition, err := product.LoadDefinition("../product/testdata/widget.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	definition.Policy.PinnedCatalog = ""
-	definition.Profile.Postgres.ExtensionVersionFormat = product.ExtensionVersionSemver
-	definition.Images.PostgresExtension = "registry.example.invalid/widget:1.2.3"
-	validator := &DocumentDBValidator{Adapter: product.DocumentDBAdapter{Definition: definition}}
+	validator := semverValidator(t, "1.2.3")
 	db := validator.Adapter.New()
 	db.Spec.SchemaVersion = "1.2.3"
 	if errors := validator.validateSchemaVersionNotExceedsBinary(db); len(errors) != 0 {
