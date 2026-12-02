@@ -1317,6 +1317,7 @@ spec:
                   All fields are optional; defaults are preserved when omitted.
                 properties:
                   additional:
+                    default: '[]'
                     description: Additional defines which additional CNPG plugins
                       should be loaded
                     items:
@@ -3037,6 +3038,7 @@ spec:
                   All fields are optional; defaults are preserved when omitted.
                 properties:
                   additional:
+                    default: '[]'
                     description: Additional defines which additional CNPG plugins
                       should be loaded
                     items:

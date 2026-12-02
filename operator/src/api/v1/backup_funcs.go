@@ -22,13 +22,17 @@ func (backup *Backup) CreateCNPGBackup(scheme *runtime.Scheme, clusterName strin
 // same name and namespace as owner, controlled by owner so it is garbage
 // collected with it.
 func NewCNPGBackup(scheme *runtime.Scheme, owner client.Object, clusterName string, spec *BackupSpec) (*cnpgv1.Backup, error) {
+	backupMethod := spec.Method
+	if len(backupMethod) == 0 {
+		backupMethod = BackupMethod(cnpgv1.BackupMethodVolumeSnapshot)
+	}
 	cnpgBackup := &cnpgv1.Backup{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      owner.GetName(),
 			Namespace: owner.GetNamespace(),
 		},
 		Spec: cnpgv1.BackupSpec{
-			Method: cnpgv1.BackupMethod(spec.Method),
+			Method: cnpgv1.BackupMethod(backupMethod),
 			Cluster: cnpgv1.LocalObjectReference{
 				Name: clusterName,
 			},

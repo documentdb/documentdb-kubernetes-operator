@@ -55,7 +55,7 @@ func testScheduledBackup(schedule string) *dbv1.ScheduledBackup {
 func testBackupFor(name string, phase cnpgv1.BackupPhase, created time.Time) *dbv1.Backup {
 	return &dbv1.Backup{
 		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: testNamespace, CreationTimestamp: metav1.NewTime(created)},
-		Spec:       dbv1.BackupSpec{Cluster: cnpgv1.LocalObjectReference{Name: "db"}},
+		Spec:       dbv1.BackupSpec{Cluster: cnpgv1.LocalObjectReference{Name: "db"}, Method: dbv1.BackupMethod(cnpgv1.BackupMethodVolumeSnapshot)},
 		Status:     dbv1.BackupStatus{Phase: phase},
 	}
 }

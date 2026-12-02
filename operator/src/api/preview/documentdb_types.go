@@ -234,6 +234,7 @@ type PluginsSpec struct {
 
 	// Additional defines which additional CNPG plugins should be loaded
 	// +optional
+	// +kubebuilder:default=[]
 	Additional []cnpgv1.PluginConfiguration `json:"additional,omitempty"`
 }
 

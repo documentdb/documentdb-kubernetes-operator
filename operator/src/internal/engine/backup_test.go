@@ -54,13 +54,22 @@ func defaultSnapshotClass() *snapshotv1.VolumeSnapshotClass {
 	}
 }
 
-func getBackup(t *testing.T, c client.Client) *dbv1.Backup {
+func getBackupWithMethod(t *testing.T, c client.Client, method dbv1.BackupMethod) *dbv1.Backup {
 	t.Helper()
-	b := &dbv1.Backup{}
+	backupMethod := method
+	b := &dbv1.Backup{
+		Spec: dbv1.BackupSpec{
+			Method: backupMethod,
+		},
+	}
 	if err := c.Get(context.Background(), backupKey.NamespacedName, b); err != nil {
 		t.Fatalf("get backup: %v", err)
 	}
 	return b
+}
+
+func getBackup(t *testing.T, c client.Client) *dbv1.Backup {
+	return getBackupWithMethod(t, c, dbv1.BackupMethodVolumeSnapshot)
 }
 
 func TestBackupReconcileNotFoundAndGetError(t *testing.T) {
