@@ -157,6 +157,9 @@ func GetCnpgClusterSpecFromIntent(req ctrl.Request, intent product.ClusterIntent
 				Resources: buildResourceRequirements(split.Postgres),
 			}
 			spec.MaxStopDelay = stopDelayOrDefault(intent.Postgres.StopDelay)
+			if intent.AdditionalCNPGPlugins != nil {
+				spec.Plugins = append(spec.Plugins, intent.AdditionalCNPGPlugins...)
+			}
 			applyPostgresProcessIdentity(&spec, intent)
 			applyIOUringSeccomp(&spec, intent)
 			applyOtelMonitorRole(&spec, intent.Monitoring, intent.Product.Postgres.MonitoringPasswordSecret)

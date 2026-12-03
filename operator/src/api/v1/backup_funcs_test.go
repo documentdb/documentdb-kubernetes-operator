@@ -35,7 +35,7 @@ var _ = Describe("Backup", func() {
 				},
 			}
 
-			cnpg, err := backup.CreateCNPGBackup(scheme, "my-cluster-x")
+			cnpg, err := backup.CreateCNPGBackup(scheme, "my-cluster-x", &backup.Spec)
 			Expect(err).To(BeNil())
 			Expect(cnpg).ToNot(BeNil())
 

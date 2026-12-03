@@ -159,6 +159,9 @@ type ClusterIntent struct {
 	// Bootstrap describes how the cluster is initialized.
 	Bootstrap Bootstrap
 
+	// AdditionalCNPGPlugins are the resolved CNPG plugin names to wire onto the Cluster.
+	AdditionalCNPGPlugins []cnpgv1.PluginConfiguration
+
 	// CredentialSecret is the resolved credential secret name.
 	CredentialSecret string
 

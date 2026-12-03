@@ -101,10 +101,13 @@ func (r *BackupReconciler[T, B]) Reconcile(ctx context.Context, req ctrl.Request
 		return r.SetBackupPhaseFailed(ctx, backup, "Failed to get associated "+r.Cluster.Profile().Naming.Kind+" cluster: "+err.Error(), nil)
 	}
 	clusterSpec := r.Cluster.Spec(cluster)
+	backupSpec := r.Backups.Spec(backup)
 
 	// Ensure VolumeSnapshotClass exists
-	if err := r.EnsureVolumeSnapshotClass(ctx, clusterSpec.Environment); err != nil {
-		return r.SetBackupPhaseFailed(ctx, backup, "Failed to ensure VolumeSnapshotClass: "+err.Error(), clusterSpec.Backup)
+	if cnpgv1.BackupMethod(backupSpec.Method) == cnpgv1.BackupMethodVolumeSnapshot {
+		if err := r.EnsureVolumeSnapshotClass(ctx, clusterSpec.Environment); err != nil {
+			return r.SetBackupPhaseFailed(ctx, backup, "Failed to ensure VolumeSnapshotClass: "+err.Error(), clusterSpec.Backup)
+		}
 	}
 
 	// Get or create the CNPG Backup
@@ -205,7 +208,8 @@ func BuildVolumeSnapshotClass(environment string) *snapshotv1.VolumeSnapshotClas
 func (r *BackupReconciler[T, B]) CreateCNPGBackup(ctx context.Context, backup B, backupConfiguration *dbv1.BackupConfiguration, replicationContext *util.ReplicationContext) (ctrl.Result, error) {
 	cnpgClusterName := replicationContext.CNPGClusterName
 
-	cnpgBackup, err := dbv1.NewCNPGBackup(r.Scheme, backup, cnpgClusterName)
+	backupSpec := r.Backups.Spec(backup)
+	cnpgBackup, err := dbv1.NewCNPGBackup(r.Scheme, backup, cnpgClusterName, backupSpec)
 	if err != nil {
 		return r.SetBackupPhaseFailed(ctx, backup, "Failed to initialize backup: "+err.Error(), backupConfiguration)
 	}

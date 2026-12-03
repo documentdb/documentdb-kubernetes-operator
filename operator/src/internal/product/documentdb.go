@@ -6,6 +6,7 @@ package product
 import (
 	"os"
 
+	cnpgv1 "github.com/cloudnative-pg/cloudnative-pg/api/v1"
 	dbv1 "github.com/documentdb/documentdb-operator/api/v1"
 	util "github.com/documentdb/documentdb-operator/internal/utils"
 )
@@ -202,6 +203,11 @@ func (a DocumentDBAdapter) ToClusterIntent(db *dbv1.DocumentDB) ClusterIntent {
 		bootstrap.Recovery = &r
 	}
 
+	var additionalPlugins []cnpgv1.PluginConfiguration
+	if db.Spec.Plugins != nil && db.Spec.Plugins.Additional != nil {
+		additionalPlugins = db.Spec.Plugins.Additional
+	}
+
 	return ClusterIntent{
 		Images: Images{
 			PostgresExtension:           a.ExtensionImage(db),
@@ -234,6 +240,7 @@ func (a DocumentDBAdapter) ToClusterIntent(db *dbv1.DocumentDB) ClusterIntent {
 			IOUring:       dbv1.IsFeatureGateEnabled(db, dbv1.FeatureGateIOUring),
 		},
 		Bootstrap:             bootstrap,
+		AdditionalCNPGPlugins: additionalPlugins,
 		CredentialSecret:      credentialSecret,
 		SidecarInjectorPlugin: sidecarPlugin,
 		WALReplicaPlugin:      p.WALReplicaPlugin,
