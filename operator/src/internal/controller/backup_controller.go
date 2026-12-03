@@ -22,19 +22,23 @@ import (
 // engine.BackupReconciler.
 type BackupReconciler struct {
 	client.Client
+	Adapter  product.DocumentDBAdapter
 	Scheme   *runtime.Scheme
 	Recorder record.EventRecorder
 }
 
 func (r *BackupReconciler) engine() *engine.BackupReconciler[*dbv1.DocumentDB, *dbv1.Backup] {
-	return &engine.BackupReconciler[*dbv1.DocumentDB, *dbv1.Backup]{
-		Client:      r.Client,
-		Scheme:      r.Scheme,
-		Recorder:    r.Recorder,
-		Cluster:     product.DocumentDBAdapter{},
-		Backups:     product.DocumentDBBackupAdapter{},
-		Replication: documentDBReplication{&DocumentDBReconciler{Client: r.Client}},
+	reconciler := &engine.BackupReconciler[*dbv1.DocumentDB, *dbv1.Backup]{
+		Client:   r.Client,
+		Scheme:   r.Scheme,
+		Recorder: r.Recorder,
+		Cluster:  r.Adapter,
+		Backups:  product.DocumentDBBackupAdapter{Definition: r.Adapter.Definition},
 	}
+	if r.Adapter.Definition == nil {
+		reconciler.Replication = documentDBReplication{&DocumentDBReconciler{Client: r.Client}}
+	}
+	return reconciler
 }
 
 // Reconcile handles the reconciliation loop for Backup resources.

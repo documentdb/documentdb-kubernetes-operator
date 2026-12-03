@@ -5,6 +5,7 @@ package webhook
 
 import (
 	"context"
+	"fmt"
 	"reflect"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -35,6 +36,7 @@ var documentDBTerms = validation.Terms{
 // DocumentDBValidator validates DocumentDB resources on create and update.
 type DocumentDBValidator struct {
 	client.Client
+	Adapter product.DocumentDBAdapter
 }
 
 var _ admission.Validator[*dbv1.DocumentDB] = &DocumentDBValidator{}
@@ -42,7 +44,7 @@ var _ admission.Validator[*dbv1.DocumentDB] = &DocumentDBValidator{}
 // SetupWebhookWithManager registers the validating webhook with the manager.
 func (v *DocumentDBValidator) SetupWebhookWithManager(mgr ctrl.Manager) error {
 	v.Client = mgr.GetClient()
-	return ctrl.NewWebhookManagedBy(mgr, &dbv1.DocumentDB{}).
+	return ctrl.NewWebhookManagedBy(mgr, v.Adapter.New()).
 		WithValidator(v).
 		Complete()
 }
@@ -62,7 +64,7 @@ func (v *DocumentDBValidator) ValidateCreate(ctx context.Context, documentdb *db
 	// cluster-wide capability, not a per-spec property.
 	if err := v.ensureImageVolumeSupported(ctx, documentdb.Namespace); err != nil {
 		return nil, apierrors.NewForbidden(
-			schema.GroupResource{Group: "documentdb.io", Resource: "dbs"},
+			v.groupResource(),
 			documentdb.Name, err)
 	}
 
@@ -77,7 +79,7 @@ func (v *DocumentDBValidator) ValidateCreate(ctx context.Context, documentdb *db
 		return warnings, nil
 	}
 	return warnings, apierrors.NewInvalid(
-		schema.GroupKind{Group: "documentdb.io", Kind: "DocumentDB"},
+		v.groupKind(),
 		documentdb.Name, allErrs)
 }
 
@@ -93,7 +95,7 @@ func (v *DocumentDBValidator) ValidateUpdate(_ context.Context, oldDB, newDB *db
 		return nil, nil
 	}
 	return nil, apierrors.NewInvalid(
-		schema.GroupKind{Group: "documentdb.io", Kind: "DocumentDB"},
+		v.groupKind(),
 		newDB.Name, allErrs)
 }
 
@@ -112,6 +114,7 @@ func (v *DocumentDBValidator) validate(db *dbv1.DocumentDB) (allErrs field.Error
 	validations := []validationFunc{
 		v.validateSchemaVersionNotExceedsBinary,
 		v.validateResources,
+		v.validateDefinitionPolicy,
 		// Add new spec-level validations here.
 	}
 	for _, fn := range validations {
@@ -130,7 +133,13 @@ func (v *DocumentDBValidator) validateResources(db *dbv1.DocumentDB) field.Error
 
 // validateSchemaVersionNotExceedsBinary ensures spec.schemaVersion <= binary version.
 func (v *DocumentDBValidator) validateSchemaVersionNotExceedsBinary(db *dbv1.DocumentDB) field.ErrorList {
-	return validation.SchemaVersionNotExceedsBinary(db.Spec.SchemaVersion, resolveBinaryVersion(db), documentDBTerms)
+	if d := v.Adapter.Definition; d != nil && d.Policy.PinnedCatalog != "" {
+		if db.Spec.SchemaVersion != "" {
+			return field.ErrorList{field.Forbidden(field.NewPath("spec", "schemaVersion"), "the selected local product definition disables catalog upgrades")}
+		}
+		return nil
+	}
+	return v.versionPolicy().SchemaVersionNotExceedsBinary(db.Spec.SchemaVersion, v.binaryVersion(db), documentDBTerms)
 }
 
 // ---------------------------------------------------------------------------
@@ -155,6 +164,9 @@ func (v *DocumentDBValidator) validateChanges(newDB, oldDB *dbv1.DocumentDB) (al
 // Once ALTER EXTENSION UPDATE has run, the schema is irreversible. Running an older
 // binary against a newer schema is untested and may cause data corruption.
 func (v *DocumentDBValidator) validateImageRollback(newDB, oldDB *dbv1.DocumentDB) field.ErrorList {
+	if d := v.Adapter.Definition; d != nil && d.Policy.PinnedCatalog != "" {
+		return nil // validateDefinitionPolicy fixes the extension image; the engine checks the exact catalog.
+	}
 	installedSchemaVersion := oldDB.Status.SchemaVersion
 	if installedSchemaVersion == "" {
 		return nil
@@ -169,7 +181,18 @@ func (v *DocumentDBValidator) validateImageRollback(newDB, oldDB *dbv1.DocumentD
 		return nil
 	}
 
-	return validation.ImageRollback(installedSchemaVersion, resolveBinaryVersion(newDB))
+	return v.versionPolicy().ImageRollback(installedSchemaVersion, v.binaryVersion(newDB))
+}
+
+func (v *DocumentDBValidator) versionPolicy() validation.VersionPolicy {
+	return validation.VersionPolicy{Format: v.Adapter.Profile().Postgres.ExtensionVersionFormat}
+}
+
+func (v *DocumentDBValidator) binaryVersion(db *dbv1.DocumentDB) string {
+	if v.Adapter.Definition != nil {
+		return v.versionPolicy().ImageVersion(v.Adapter.ExtensionImage(db))
+	}
+	return resolveBinaryVersion(db)
 }
 
 // ---------------------------------------------------------------------------
@@ -218,7 +241,11 @@ func (v *DocumentDBValidator) validateRestoreSchemaCompatibility(ctx context.Con
 		return warnings, nil
 	}
 
-	return validation.CompareBinaryToSchema(resolveEffectiveBinaryVersion(newDB), schemaVersion, src, documentDBTerms)
+	binaryVersion := resolveEffectiveBinaryVersion(newDB)
+	if v.Adapter.Definition != nil {
+		binaryVersion = v.binaryVersion(newDB)
+	}
+	return v.versionPolicy().CompareBinaryToSchema(binaryVersion, schemaVersion, src, documentDBTerms)
 }
 
 // restoreSourceFor identifies the restore source from a recovery configuration,
@@ -237,13 +264,60 @@ func restoreSourceFor(recovery *dbv1.RecoveryConfiguration) (validation.RestoreS
 // resolveSourceSchemaVersion reads the restore source and returns its recorded
 // schema version. See validation.SourceSchemaVersion.
 func (v *DocumentDBValidator) resolveSourceSchemaVersion(ctx context.Context, namespace string, src validation.RestoreSource) (string, admission.Warnings) {
-	return validation.SourceSchemaVersion(ctx, v.Client, src, util.AnnotationSchemaVersion, func() (string, error) {
-		backup := &dbv1.Backup{}
+	annotation := util.AnnotationSchemaVersion
+	if v.Adapter.Definition != nil {
+		annotation = v.Adapter.Profile().Naming.SchemaVersionAnnotation()
+	}
+	return validation.SourceSchemaVersion(ctx, v.Client, src, annotation, func() (string, error) {
+		backup := (product.DocumentDBBackupAdapter{Definition: v.Adapter.Definition}).New()
 		if err := v.Get(ctx, client.ObjectKey{Name: src.Name, Namespace: namespace}, backup); err != nil {
 			return "", err
 		}
+
 		return backup.Status.SchemaVersion, nil
 	})
+}
+
+func (v *DocumentDBValidator) groupKind() schema.GroupKind {
+	p := v.Adapter.Profile()
+	return schema.GroupKind{Group: p.Naming.Domain, Kind: p.Naming.Kind}
+}
+
+func (v *DocumentDBValidator) groupResource() schema.GroupResource {
+	if d := v.Adapter.Definition; d != nil {
+		return schema.GroupResource{Group: d.API.Group, Resource: d.API.Plural}
+	}
+	return schema.GroupResource{Group: "documentdb.io", Resource: "dbs"}
+}
+
+func (v *DocumentDBValidator) validateDefinitionPolicy(db *dbv1.DocumentDB) field.ErrorList {
+	d := v.Adapter.Definition
+	if d == nil {
+		return nil
+	}
+	var errors field.ErrorList
+	for name, rejected := range map[string]bool{
+		"clusterReplication": db.Spec.ClusterReplication != nil,
+		"documentDBVersion":  db.Spec.DocumentDBVersion != "",
+		"featureGates":       dbv1.IsFeatureGateEnabled(db, dbv1.FeatureGateChangeStreams),
+		"bootstrap":          d.Policy.PinnedCatalog != "" && db.Spec.Bootstrap != nil,
+	} {
+		if rejected {
+			errors = append(errors, field.Forbidden(field.NewPath("spec", name), "not supported by the declarative split-image runtime"))
+		}
+	}
+	if db.Spec.InstancesPerNode < d.Policy.MinimumInstances {
+		errors = append(errors, field.Invalid(field.NewPath("spec", "instancesPerNode"),
+			db.Spec.InstancesPerNode, fmt.Sprintf("product definition requires at least %d", d.Policy.MinimumInstances)))
+	}
+	if d.Policy.PinnedCatalog != "" && db.Spec.Image != nil && db.Spec.Image.DocumentDB != "" &&
+		db.Spec.Image.DocumentDB != d.Images.PostgresExtension {
+		errors = append(errors, field.Forbidden(field.NewPath("spec", "image", "documentDB"), "the local non-upgrading definition fixes the extension image"))
+	}
+	if err := d.ValidateAffinity(v.Adapter.ToClusterIntent(db).Topology.Affinity); err != nil {
+		errors = append(errors, field.Forbidden(field.NewPath("spec", "affinity"), err.Error()))
+	}
+	return errors
 }
 
 // validateImmutableFields rejects updates to fields that cannot be changed after creation.

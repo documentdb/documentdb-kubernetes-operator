@@ -20,7 +20,7 @@ func (v *DocumentDBValidator) imageVolumeProbe() *validation.ImageVolumeProbe {
 	return &validation.ImageVolumeProbe{
 		Client:    v.Client,
 		Confirmed: &imageVolumeConfirmed,
-		Product:   "DocumentDB",
+		Product:   v.Adapter.Profile().Name,
 		Log:       documentdbLog,
 	}
 }
@@ -34,7 +34,7 @@ func (v *DocumentDBValidator) imageVolumeProbe() *validation.ImageVolumeProbe {
 // the controller falls back to the combined PostgreSQL + DocumentDB image when
 // ImageVolume is unavailable (see docs/designs/combined-image-fallback.md).
 func (v *DocumentDBValidator) ensureImageVolumeSupported(ctx context.Context, namespace string) error {
-	if imagemode.ConfiguredMode() != imagemode.ImageVolume {
+	if v.Adapter.Definition == nil && imagemode.ConfiguredMode() != imagemode.ImageVolume {
 		return nil
 	}
 	if err := v.imageVolumeProbe().Ensure(ctx, namespace); err != nil {

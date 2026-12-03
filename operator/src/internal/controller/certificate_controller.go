@@ -20,7 +20,8 @@ import (
 // Today it provisions gateway TLS assets; future work can layer in additional surfaces.
 type CertificateReconciler struct {
 	client.Client
-	Scheme *runtime.Scheme
+	Adapter product.DocumentDBAdapter
+	Scheme  *runtime.Scheme
 }
 
 // +kubebuilder:rbac:groups=documentdb.io,resources=dbs,verbs=get;list;watch;patch
@@ -34,7 +35,7 @@ func (r *CertificateReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 }
 
 func (r *CertificateReconciler) engine() *engine.CertificateReconciler[*dbv1.DocumentDB] {
-	return &engine.CertificateReconciler[*dbv1.DocumentDB]{Client: r.Client, Scheme: r.Scheme, Adapter: product.DocumentDBAdapter{}}
+	return &engine.CertificateReconciler[*dbv1.DocumentDB]{Client: r.Client, Scheme: r.Scheme, Adapter: r.Adapter}
 }
 
 func (r *CertificateReconciler) reconcileCertificates(ctx context.Context, ddb *dbv1.DocumentDB) (ctrl.Result, error) {
@@ -43,7 +44,7 @@ func (r *CertificateReconciler) reconcileCertificates(ctx context.Context, ddb *
 
 func (r *CertificateReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
-		For(&dbv1.DocumentDB{}).
+		For(r.Adapter.New()).
 		Owns(&cmapi.Certificate{}).
 		Owns(&cmapi.Issuer{}).
 		Named("certificate-controller").

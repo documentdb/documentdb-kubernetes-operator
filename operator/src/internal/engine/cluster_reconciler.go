@@ -326,6 +326,14 @@ func (r *ClusterReconciler[T]) Reconcile(ctx context.Context, req ctrl.Request) 
 		}
 	}
 
+	if err := r.validateImageUpdate(ctx, currentCnpgCluster, desiredCnpgCluster, obj); err != nil {
+		logger.Error(err, "Blocked incompatible image update")
+		if r.Recorder != nil {
+			r.Recorder.Event(obj, corev1.EventTypeWarning, "ImageUpdateBlocked", err.Error())
+		}
+		return ctrl.Result{RequeueAfter: RequeueAfterShort}, nil
+	}
+
 	// otelMonitorPending requeues the reconcile while the OTel monitoring
 	// role's schema grants are not settled, without blocking the steps below.
 	otelMonitorPending := false

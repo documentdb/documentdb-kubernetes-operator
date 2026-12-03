@@ -1,0 +1,131 @@
+suite: injector plugin identity ownership
+templates:
+  - templates/injector.yaml
+values:
+  - values.yaml
+release:
+  name: widget
+  namespace: widget-system
+  upgrade: true
+kubernetesProvider:
+  scheme:
+    "v1/Service":
+      gvr:
+        version: v1
+        resource: services
+      namespaced: true
+tests:
+  - it: retains the current release service during an upgrade
+    kubernetesProvider:
+      objects:
+        - &ownedService
+          apiVersion: v1
+          kind: Service
+          metadata: &ownedMetadata
+            name: widget-975f25d2013d-injector
+            namespace: cnpg-system
+            labels:
+              cnpg.io/pluginName: cnpg-i-sidecar-injector.documentdb.io
+              app.kubernetes.io/managed-by: Helm
+            annotations:
+              meta.helm.sh/release-name: widget
+              meta.helm.sh/release-namespace: widget-system
+    asserts:
+      - equal:
+          path: kind
+          value: Service
+        documentIndex: 0
+      - equal:
+          path: metadata.name
+          value: widget-975f25d2013d-injector
+        documentIndex: 0
+  - it: rejects another release even when its service has the same name
+    kubernetesProvider:
+      objects:
+        - apiVersion: v1
+          kind: Service
+          metadata:
+            name: widget-975f25d2013d-injector
+            namespace: cnpg-system
+            labels:
+              cnpg.io/pluginName: cnpg-i-sidecar-injector.documentdb.io
+              app.kubernetes.io/managed-by: Helm
+            annotations:
+              meta.helm.sh/release-name: another
+              meta.helm.sh/release-namespace: widget-system
+    asserts:
+      - failedTemplate:
+          errorPattern: injector identity already claimed
+  - it: rejects an unmanaged holder with the current release service name
+    kubernetesProvider:
+      objects:
+        - apiVersion: v1
+          kind: Service
+          metadata:
+            name: widget-975f25d2013d-injector
+            namespace: cnpg-system
+            labels:
+              cnpg.io/pluginName: cnpg-i-sidecar-injector.documentdb.io
+    asserts:
+      - failedTemplate:
+          errorPattern: injector identity already claimed
+  - it: rejects a duplicate identity even if the current release service is present
+    kubernetesProvider:
+      objects:
+        - *ownedService
+        - &foreignService
+          apiVersion: v1
+          kind: Service
+          metadata:
+            name: documentdb-injector
+            namespace: cnpg-system
+            labels:
+              cnpg.io/pluginName: cnpg-i-sidecar-injector.documentdb.io
+    asserts:
+      - failedTemplate:
+          errorPattern: injector identity already claimed
+  - it: rejects an unexpected service name even with current release annotations
+    kubernetesProvider:
+      objects:
+        - <<: *ownedService
+          metadata:
+            <<: *ownedMetadata
+            name: another-owned-injector
+    asserts:
+      - failedTemplate:
+          errorPattern: injector identity already claimed
+  - it: waits for deletion instead of reusing a terminating service
+    kubernetesProvider:
+      objects:
+        - <<: *ownedService
+          metadata:
+            <<: *ownedMetadata
+            deletionTimestamp: "2026-11-30T00:00:00Z"
+            finalizers: ["example.io/cleanup"]
+    asserts:
+      - failedTemplate:
+          errorPattern: injector identity already claimed
+  - it: ignores registrations in a different CNPG namespace
+    kubernetesProvider:
+      objects:
+        - apiVersion: v1
+          kind: Service
+          metadata:
+            name: documentdb-injector
+            namespace: another-cnpg-system
+            labels:
+              cnpg.io/pluginName: cnpg-i-sidecar-injector.documentdb.io
+    asserts:
+      - equal:
+          path: kind
+          value: Service
+        documentIndex: 0
+  - it: permits reuse of an existing injector when bundling is disabled
+    set:
+      sidecarInjector.enabled: false
+    kubernetesProvider:
+      objects:
+        - *foreignService
+    asserts:
+      - hasDocuments:
+          count: 0

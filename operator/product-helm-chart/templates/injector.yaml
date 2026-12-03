@@ -1,0 +1,127 @@
+{{- if .Values.sidecarInjector.enabled }}
+{{- $name := printf "%s-injector" (include "product.name" .) }}
+{{- $services := lookup "v1" "Service" .Values.sidecarInjector.namespace "" }}
+{{- range $service := $services.items }}
+{{- if eq (dig "metadata" "labels" "cnpg.io/pluginName" "" $service) "cnpg-i-sidecar-injector.documentdb.io" }}
+{{- $owned := and (eq $service.metadata.name $name) (eq (dig "metadata" "annotations" "meta.helm.sh/release-name" "" $service) $.Release.Name) (eq (dig "metadata" "annotations" "meta.helm.sh/release-namespace" "" $service) $.Release.Namespace) (eq (dig "metadata" "labels" "app.kubernetes.io/managed-by" "" $service) "Helm") }}
+{{- if or (not $owned) $service.metadata.deletionTimestamp }}
+{{- fail (printf "injector identity already claimed by Service %s/%s; reuse the existing injector with sidecarInjector.enabled=false" $service.metadata.namespace $service.metadata.name) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- if ne .Values.productDefinition.profile.SidecarInjectorPlugin "cnpg-i-sidecar-injector.documentdb.io" }}
+{{- fail "the bundled injector implements cnpg-i-sidecar-injector.documentdb.io; use an external plugin for another RPC identity" }}
+{{- end }}
+{{- $image := include "product.image" (dict "image" .Values.sidecarInjector.image "prefix" "sidecarInjector.image") }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "product.name" . }}-injector
+  namespace: {{ .Values.sidecarInjector.namespace }}
+  labels:
+    cnpg.io/pluginName: cnpg-i-sidecar-injector.documentdb.io
+  annotations:
+    cnpg.io/pluginClientSecret: {{ include "product.name" . }}-plugin-client-tls
+    cnpg.io/pluginServerSecret: {{ include "product.name" . }}-plugin-server-tls
+    cnpg.io/pluginPort: "9090"
+spec:
+  selector:
+    app.kubernetes.io/instance: {{ include "product.name" . }}-injector
+  ports:
+    - port: 9090
+      targetPort: 9090
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "product.name" . }}-injector
+  namespace: {{ .Values.sidecarInjector.namespace }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ include "product.name" . }}-injector
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/instance: {{ include "product.name" . }}-injector
+    spec:
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: injector
+          image: {{ $image | quote }}
+          imagePullPolicy: IfNotPresent
+          args:
+            - plugin
+            - --server-address=:9090
+            - --server-cert=/server/tls.crt
+            - --server-key=/server/tls.key
+            - --client-cert=/client/tls.crt
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - containerPort: 9090
+          readinessProbe:
+            tcpSocket:
+              port: 9090
+          volumeMounts:
+            - name: server
+              mountPath: /server
+              readOnly: true
+            - name: client
+              mountPath: /client
+              readOnly: true
+      volumes:
+        - name: server
+          secret:
+            secretName: {{ include "product.name" . }}-plugin-server-tls
+        - name: client
+          secret:
+            secretName: {{ include "product.name" . }}-plugin-client-tls
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ include "product.name" . }}-plugin-issuer
+  namespace: {{ .Values.sidecarInjector.namespace }}
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ include "product.name" . }}-plugin-server
+  namespace: {{ .Values.sidecarInjector.namespace }}
+spec:
+  secretName: {{ include "product.name" . }}-plugin-server-tls
+  commonName: {{ include "product.name" . }}-injector
+  dnsNames:
+    - {{ include "product.name" . }}-injector
+  issuerRef:
+    name: {{ include "product.name" . }}-plugin-issuer
+  usages: ["server auth"]
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ include "product.name" . }}-plugin-client
+  namespace: {{ .Values.sidecarInjector.namespace }}
+spec:
+  secretName: {{ include "product.name" . }}-plugin-client-tls
+  commonName: {{ include "product.name" . }}-client
+  issuerRef:
+    name: {{ include "product.name" . }}-plugin-issuer
+  usages: ["client auth"]
+{{- end }}

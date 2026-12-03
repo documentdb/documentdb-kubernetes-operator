@@ -8,6 +8,7 @@ on:
       - 'operator/src/go.mod'
       - 'operator/src/go.sum'
       - 'operator/documentdb-helm-chart/**'
+      - 'operator/product-helm-chart/**'
   pull_request:
     branches: [main]
     paths:
@@ -15,6 +16,7 @@ on:
       - 'operator/src/go.mod'
       - 'operator/src/go.sum'
       - 'operator/documentdb-helm-chart/**'
+      - 'operator/product-helm-chart/**'
 
 permissions:
   contents: read
@@ -67,13 +69,29 @@ jobs:
         uses: azure/setup-helm@v4
 
       - name: Install helm-unittest plugin
-        run: helm plugin install --verify=false --version v1.1.0 https://github.com/helm-unittest/helm-unittest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=1.1.0
+          archive="helm-unittest-linux-amd64-${version}.tgz"
+          download_dir="${RUNNER_TEMP}/helm-unittest-download/_dist"
+          mkdir -p "$download_dir"
+          gh release download "v${version}" --repo helm-unittest/helm-unittest \
+            --pattern "$archive" --pattern helm-unittest-checksum.sha \
+            --dir "$download_dir"
+          cd "${download_dir}/.."
+          sha256sum --check --strict --ignore-missing _dist/helm-unittest-checksum.sha
+          plugin_dir="$(helm env HELM_PLUGINS)/unittest"
+          mkdir -p "$plugin_dir"
+          tar -xzf "_dist/${archive}" -C "$plugin_dir"
+          helm unittest --help > /dev/null
 
       - name: Run Helm unit tests
         run: |
           cd operator/documentdb-helm-chart
           helm dependency update .
           helm unittest .
+          helm unittest ../product-helm-chart
 
       - name: Test Summary
         if: always()

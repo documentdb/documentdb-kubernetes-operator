@@ -20,6 +20,7 @@ import (
 // lives in engine.ScheduledBackupReconciler.
 type ScheduledBackupReconciler struct {
 	client.Client
+	Adapter  product.DocumentDBAdapter
 	Scheme   *runtime.Scheme
 	Recorder record.EventRecorder
 }
@@ -29,9 +30,9 @@ func (r *ScheduledBackupReconciler) engine() *engine.ScheduledBackupReconciler[*
 		Client:    r.Client,
 		Scheme:    r.Scheme,
 		Recorder:  r.Recorder,
-		Cluster:   product.DocumentDBAdapter{},
-		Scheduled: product.DocumentDBScheduledBackupAdapter{},
-		Backups:   product.DocumentDBBackupAdapter{},
+		Cluster:   r.Adapter,
+		Scheduled: product.DocumentDBScheduledBackupAdapter{Definition: r.Adapter.Definition},
+		Backups:   product.DocumentDBBackupAdapter{Definition: r.Adapter.Definition},
 	}
 }
 

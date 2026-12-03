@@ -21,8 +21,8 @@ import (
 	"github.com/documentdb/documentdb-operator/internal/validation"
 )
 
-// Adapter contract. A product implements ClusterAdapter for its cluster custom
-// resource, and BackupAdapter/ScheduledBackupAdapter when it exposes backups.
+// Adapter contract. Declarative products reuse SharedAPIAdapter and the shared
+// backup adapters. Integrations with another API can implement these contracts.
 type (
 	NamingProfile                           = product.NamingProfile
 	ClusterSpec                             = product.ClusterSpec

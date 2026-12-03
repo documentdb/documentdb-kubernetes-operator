@@ -1,0 +1,6 @@
+apiVersion: v2
+name: product-operator
+description: Shared API, admission and controllers configured by a product definition
+type: application
+version: 0.0.0-dev
+appVersion: local-unmerged

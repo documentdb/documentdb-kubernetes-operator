@@ -1,0 +1,18 @@
+image:
+  repository: ""
+  digest: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+productDefinition: {}
+replicaCount: 1
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+sidecarInjector:
+  enabled: false
+  namespace: cnpg-system
+  namespace: cnpg-system
+  image:
+    repository: ""
+    digest: ""

@@ -9,6 +9,10 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
+// MaxInstancesPerNode is the upper instance bound supported by the shared API.
+// Keep the InstancesPerNode validation marker aligned with this bound.
+const MaxInstancesPerNode = 3
+
 // Feature gate constants. PascalCase names following the Kubernetes feature gate convention.
 const (
 	// FeatureGateChangeStreams enables change stream support by setting wal_level=logical.

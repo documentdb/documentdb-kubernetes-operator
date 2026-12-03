@@ -1,0 +1,58 @@
+{{- $api := .Values.productDefinition.api }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "product.name" . }}-webhook
+  namespace: {{ .Release.Namespace }}
+spec:
+  selector:
+    app.kubernetes.io/instance: {{ include "product.name" . }}
+  ports:
+    - port: 443
+      targetPort: webhook
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ include "product.name" . }}-issuer
+  namespace: {{ .Release.Namespace }}
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ include "product.name" . }}-webhook-cert
+  namespace: {{ .Release.Namespace }}
+spec:
+  secretName: {{ include "product.name" . }}-webhook-tls
+  dnsNames:
+    - {{ include "product.name" . }}-webhook.{{ .Release.Namespace }}.svc
+  issuerRef:
+    name: {{ include "product.name" . }}-issuer
+    kind: Issuer
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  name: {{ include "product.name" . }}
+  annotations:
+    cert-manager.io/inject-ca-from: {{ .Release.Namespace }}/{{ include "product.name" . }}-webhook-cert
+webhooks:
+  - name: {{ printf "validate.%s.%s" (lower $api.kind) $api.group }}
+    admissionReviewVersions: ["v1"]
+    sideEffects: None
+    failurePolicy: Fail
+    matchPolicy: Equivalent
+    clientConfig:
+      service:
+        name: {{ include "product.name" . }}-webhook
+        namespace: {{ .Release.Namespace }}
+        path: {{ printf "/validate-%s-%s-%s" (replace "." "-" $api.group) $api.version (lower $api.kind) }}
+        port: 443
+    rules:
+      - operations: ["CREATE", "UPDATE"]
+        apiGroups: [{{ $api.group | quote }}]
+        apiVersions: [{{ $api.version | quote }}]
+        resources: [{{ $api.plural | quote }}]
+        scope: Namespaced

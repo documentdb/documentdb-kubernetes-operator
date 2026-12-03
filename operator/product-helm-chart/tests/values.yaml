@@ -1,0 +1,18 @@
+productDefinition:
+  api:
+    group: widget.example.io
+    version: v1alpha1
+    kind: Database
+    plural: databases
+  profile:
+    SidecarInjectorPlugin: cnpg-i-sidecar-injector.documentdb.io
+    Postgres:
+      ExtensionVersionFormat: 0
+image:
+  repository: registry.example.invalid/operator
+  digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+sidecarInjector:
+  enabled: true
+  image:
+    repository: registry.example.invalid/injector
+    digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa

@@ -11,10 +11,22 @@ import (
 
 // DocumentDBBackupAdapter maps the documentdb.io Backup custom resource onto
 // the shared backup spec and status (engine.BackupAdapter).
-type DocumentDBBackupAdapter struct{}
+type DocumentDBBackupAdapter struct{ Definition *Definition }
 
-func (DocumentDBBackupAdapter) New() *dbv1.Backup          { return &dbv1.Backup{} }
-func (DocumentDBBackupAdapter) NewList() client.ObjectList { return &dbv1.BackupList{} }
+func (a DocumentDBBackupAdapter) New() *dbv1.Backup {
+	object := &dbv1.Backup{}
+	if a.Definition != nil {
+		object.SetGroupVersionKind(a.Definition.GroupVersion().WithKind("Backup"))
+	}
+	return object
+}
+func (a DocumentDBBackupAdapter) NewList() client.ObjectList {
+	object := &dbv1.BackupList{}
+	if a.Definition != nil {
+		object.SetGroupVersionKind(a.Definition.GroupVersion().WithKind("BackupList"))
+	}
+	return object
+}
 func (DocumentDBBackupAdapter) Spec(b *dbv1.Backup) *dbv1.BackupSpec {
 	return &b.Spec
 }
@@ -38,10 +50,14 @@ func (DocumentDBBackupAdapter) Items(list client.ObjectList) []*dbv1.Backup {
 // DocumentDBScheduledBackupAdapter maps the documentdb.io ScheduledBackup
 // custom resource onto the shared scheduled-backup spec and status
 // (engine.ScheduledBackupAdapter).
-type DocumentDBScheduledBackupAdapter struct{}
+type DocumentDBScheduledBackupAdapter struct{ Definition *Definition }
 
-func (DocumentDBScheduledBackupAdapter) New() *dbv1.ScheduledBackup {
-	return &dbv1.ScheduledBackup{}
+func (a DocumentDBScheduledBackupAdapter) New() *dbv1.ScheduledBackup {
+	object := &dbv1.ScheduledBackup{}
+	if a.Definition != nil {
+		object.SetGroupVersionKind(a.Definition.GroupVersion().WithKind("ScheduledBackup"))
+	}
+	return object
 }
 func (DocumentDBScheduledBackupAdapter) Spec(s *dbv1.ScheduledBackup) *dbv1.ScheduledBackupSpec {
 	return &s.Spec

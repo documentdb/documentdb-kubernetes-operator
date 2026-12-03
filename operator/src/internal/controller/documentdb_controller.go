@@ -42,6 +42,7 @@ const (
 // this type supplies the DocumentDB adapter and the multi-region hooks.
 type DocumentDBReconciler struct {
 	client.Client
+	Adapter   product.DocumentDBAdapter
 	Scheme    *runtime.Scheme
 	Config    *rest.Config
 	Clientset kubernetes.Interface
@@ -68,17 +69,20 @@ var reconcileMutex sync.Mutex
 // clients. It is built per call so struct-literal construction (as in tests)
 // keeps working.
 func (r *DocumentDBReconciler) engine() *engine.ClusterReconciler[*dbv1.DocumentDB] {
-	return &engine.ClusterReconciler[*dbv1.DocumentDB]{
+	reconciler := &engine.ClusterReconciler[*dbv1.DocumentDB]{
 		Client:      r.Client,
 		Scheme:      r.Scheme,
 		Recorder:    r.Recorder,
 		SQLExecutor: r.SQLExecutor,
-		Adapter:     product.DocumentDBAdapter{},
-		Replication: documentDBReplication{r},
+		Adapter:     r.Adapter,
 		Mutex:       &reconcileMutex,
 
 		ImageModeDetector: r.ImageModeDetector,
 	}
+	if r.Adapter.Definition == nil {
+		reconciler.Replication = documentDBReplication{r}
+	}
+	return reconciler
 }
 
 // +kubebuilder:rbac:groups=documentdb.io,resources=dbs,verbs=get;list;watch;create;update;patch;delete
@@ -185,6 +189,18 @@ func (r *DocumentDBReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	if r.ImageModeDetector == nil {
 		detector := &imagemode.Detector{Client: r.Client, Clientset: r.Clientset}
 		r.ImageModeDetector = detector.Detect
+		if r.Adapter.Definition != nil {
+			r.ImageModeDetector = func(ctx context.Context, namespace string) (imagemode.Mode, string, error) {
+				mode, reason, err := detector.Detect(ctx, namespace)
+				if err != nil {
+					return mode, reason, err
+				}
+				if mode != imagemode.ImageVolume {
+					return mode, reason, fmt.Errorf("declarative product requires ImageVolume support: %s", reason)
+				}
+				return mode, reason, nil
+			}
+		}
 	}
 	if r.SQLExecutor == nil {
 		r.SQLExecutor = engine.NewPodSQLExecutor(r.Client, r.Clientset, r.Config)

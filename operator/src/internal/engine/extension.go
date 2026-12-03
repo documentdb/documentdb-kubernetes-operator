@@ -12,12 +12,10 @@ import (
 	cnpgv1 "github.com/cloudnative-pg/cloudnative-pg/api/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/apimachinery/pkg/util/version"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 
 	cnpg "github.com/documentdb/documentdb-operator/internal/cnpg"
 	"github.com/documentdb/documentdb-operator/internal/product"
-	util "github.com/documentdb/documentdb-operator/internal/utils"
 )
 
 // ParseExtensionVersions parses the output of the pg_available_extensions query.
@@ -55,42 +53,18 @@ func (r *ClusterReconciler[T]) extensionName() string {
 }
 
 func (r *ClusterReconciler[T]) extensionVersionToSemver(v string) string {
-	if r.profile().Postgres.ExtensionVersionFormat == product.ExtensionVersionSemver {
+	if r.profile().Postgres.PinnedCatalogVersion != "" {
 		return v
 	}
-	return util.ExtensionVersionToSemver(v)
+	return (product.VersionPolicy{Format: r.profile().Postgres.ExtensionVersionFormat}).SchemaVersion(v)
 }
 
 func (r *ClusterReconciler[T]) semverToExtensionVersion(v string) string {
-	if r.profile().Postgres.ExtensionVersionFormat == product.ExtensionVersionSemver {
-		return v
-	}
-	return util.SemverToExtensionVersion(v)
+	return (product.VersionPolicy{Format: r.profile().Postgres.ExtensionVersionFormat}).CatalogVersion(v)
 }
 
 func (r *ClusterReconciler[T]) compareExtensionVersions(a, b string) (int, error) {
-	switch format := r.profile().Postgres.ExtensionVersionFormat; format {
-	case product.ExtensionVersionDocumentDB:
-		return util.CompareExtensionVersions(a, b)
-	case product.ExtensionVersionSemver:
-		first, err := version.ParseSemantic(a)
-		if err != nil {
-			return 0, err
-		}
-		second, err := version.ParseSemantic(b)
-		if err != nil {
-			return 0, err
-		}
-		if first.LessThan(second) {
-			return -1, nil
-		}
-		if second.LessThan(first) {
-			return 1, nil
-		}
-		return 0, nil
-	default:
-		return 0, fmt.Errorf("unsupported extension version format %d", format)
-	}
+	return (product.VersionPolicy{Format: r.profile().Postgres.ExtensionVersionFormat}).CompareCatalogVersions(a, b)
 }
 
 func (r *ClusterReconciler[T]) refetch(ctx context.Context, obj T) error {
@@ -131,6 +105,12 @@ func (r *ClusterReconciler[T]) HandleExtensionUpgrade(ctx context.Context, curre
 	}
 
 	defaultVersion, installedVersion, ok := ParseExtensionVersions(output)
+	if pinned := r.profile().Postgres.PinnedCatalogVersion; pinned != "" {
+		if !ok || defaultVersion != pinned || installedVersion != pinned ||
+			r.Adapter.Spec(obj).SchemaVersion != "" {
+			return fmt.Errorf("non-upgrading product requires binary and installed catalog %q with no schemaVersion override", pinned)
+		}
+	}
 	if !ok {
 		logger.Info(name+" extension not found or not installed yet", "output", output)
 		return nil
