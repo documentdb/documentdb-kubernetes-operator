@@ -12,7 +12,6 @@ resources:
 sidecarInjector:
   enabled: false
   namespace: cnpg-system
-  namespace: cnpg-system
   image:
     repository: ""
     digest: ""
