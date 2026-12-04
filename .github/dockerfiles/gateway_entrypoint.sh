@@ -40,6 +40,11 @@ if ! [[ "$PG_PORT" =~ ^[0-9]+$ ]]; then
 fi
 jq --argjson port "$PG_PORT" '.PostgresPort = $port' "$CONFIG" > "$CONFIG.tmp" && mv "$CONFIG.tmp" "$CONFIG"
 
+# The gateway connects to PostgreSQL as the OS user's name unless the config names a role. On OpenShift the container
+# runs as an arbitrary UID with no user name, so it would connect as the bare UID: name the role the operator provisions.
+PG_USER="${PG_USER:-documentdb}"
+jq --arg user "$PG_USER" '.PostgresSystemUser = $user | .PostgresDataUser = $user' "$CONFIG" > "$CONFIG.tmp" && mv "$CONFIG.tmp" "$CONFIG"
+
 if [ -n "$CERT_PATH" ] && [ -n "$KEY_FILE" ]; then
   jq --arg c "$CERT_PATH" --arg k "$KEY_FILE" \
     '.CertificateOptions = {"CertType":"PemFile","FilePath":$c,"KeyFilePath":$k}' \

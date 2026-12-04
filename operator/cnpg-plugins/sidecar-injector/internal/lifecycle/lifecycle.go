@@ -171,7 +171,7 @@ func (impl Implementation) reconcileMetadata(
 			},
 		},
 		Env:             envVars,
-		SecurityContext: gatewaySecurityContext(),
+		SecurityContext: gatewaySecurityContext(pod),
 		LivenessProbe:   gatewayLivenessProbe(configuration.GatewayPort),
 	}
 	if resources := buildResources(
@@ -578,10 +578,22 @@ func gatewayLivenessProbe(port int32) *corev1.Probe {
 }
 
 // gatewaySecurityContext returns the SecurityContext for the documentdb-gateway
-// sidecar: the shared PSA-restricted hardening plus an explicit UID/GID of
-// 1000, the non-root user the gateway image is built to run as.
-func gatewaySecurityContext() *corev1.SecurityContext {
+// sidecar: the shared PSA-restricted hardening, plus an explicit UID/GID of
+// 1000 (the non-root user the gateway image is built to run as) when the pod
+// pins its own user.
+//
+// CloudNativePG leaves the pod's securityContext unset where the cluster has
+// SecurityContextConstraints (OpenShift; see GetPodSecurityContext in
+// pkg/specs/pods.go), so that the platform assigns the UID from the
+// namespace's range. A fixed UID on this sidecar makes the restricted-v2 SCC
+// reject the whole pod there ("runAsUser: Invalid value: 1000: must be in the
+// ranges: [...]"), so the gateway follows CloudNativePG's choice and runs as
+// the assigned UID, like the postgres container beside it.
+func gatewaySecurityContext(pod *corev1.Pod) *corev1.SecurityContext {
 	sc := hardenedSecurityContext()
+	if pod == nil || pod.Spec.SecurityContext == nil || pod.Spec.SecurityContext.RunAsUser == nil {
+		return sc
+	}
 	sc.RunAsUser = pointer.Int64(1000)
 	sc.RunAsGroup = pointer.Int64(1000)
 	return sc
