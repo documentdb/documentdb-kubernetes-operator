@@ -4,10 +4,12 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	cnpgv1 "github.com/cloudnative-pg/cloudnative-pg/api/v1"
 	dbv1 "github.com/documentdb/documentdb-operator/api/v1"
 	shareddb "github.com/documentdb/documentdb-operator/test/shared/documentdb"
+	"github.com/onsi/gomega"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -309,5 +311,31 @@ func TestAssertSidecarsInjected(t *testing.T) {
 	if err := AssertSidecarsInjected(ctx, c, "ns", "full", "postgres")(); err == nil ||
 		!strings.Contains(err.Error(), "not a CNPG-I-injected sidecar") {
 		t.Fatalf("want unknown-sidecar error, got %v", err)
+	}
+}
+
+// Argument bugs must stop Eventually at once, not burn the whole timeout.
+func TestAssertSidecarsInjectedArgErrorsStopEventually(t *testing.T) {
+	ctx := context.Background()
+	c := fake.NewClientBuilder().WithScheme(newScheme(t)).Build()
+	cases := map[string][]string{
+		"empty names":      nil,
+		"non-sidecar name": {"postgres"},
+	}
+	for name, names := range cases {
+		t.Run(name, func(t *testing.T) {
+			var failure string
+			g := gomega.NewGomega(func(msg string, _ ...int) { failure = msg })
+			start := time.Now()
+			ok := g.Eventually(AssertSidecarsInjected(ctx, c, "ns", "full", names...)).
+				WithTimeout(10 * time.Second).WithPolling(10 * time.Millisecond).
+				Should(gomega.Succeed())
+			if ok || failure == "" {
+				t.Fatalf("Eventually should have failed, ok=%v", ok)
+			}
+			if d := time.Since(start); d > 2*time.Second {
+				t.Fatalf("Eventually took %v, want fail-fast", d)
+			}
+		})
 	}
 }

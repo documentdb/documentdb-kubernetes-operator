@@ -1,7 +1,8 @@
 // Package assertions returns checker closures for use with Gomega's
 // Eventually / Consistently. Each helper yields a `func() error` so it
 // can be awaited with `Eventually(fn, timeout, poll).Should(Succeed())`
-// without this package pulling in ginkgo or gomega itself.
+// without this package pulling in ginkgo. It imports gomega only for
+// gomega.StopTrying, which AssertSidecarsInjected uses to fail fast.
 package assertions
 
 import (
@@ -12,6 +13,7 @@ import (
 	cnpgv1 "github.com/cloudnative-pg/cloudnative-pg/api/v1"
 	cnpgclusterutils "github.com/cloudnative-pg/cloudnative-pg/tests/utils/clusterutils"
 	dbv1 "github.com/documentdb/documentdb-operator/api/v1"
+	"github.com/onsi/gomega"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/labels"
@@ -296,8 +298,9 @@ func AssertInjectedSidecarsPSARestricted(ctx context.Context, c client.Client, n
 // otel-collector never got injected at all.
 //
 // names must not be empty, and every name must be a CNPG-I-injected sidecar;
-// either is a bug in the calling spec and fails immediately rather than
-// spinning until the Eventually timeout.
+// either is a bug in the calling spec. The checker returns gomega.StopTrying
+// for those, so Eventually and Consistently fail immediately rather than
+// spinning until their timeout. Use it directly as the polled function.
 func AssertSidecarsInjected(ctx context.Context, c client.Client, ns, clusterName string, names ...string) func() error {
 	var argErr error
 	switch {
@@ -313,7 +316,7 @@ func AssertSidecarsInjected(ctx context.Context, c client.Client, ns, clusterNam
 	}
 	return func() error {
 		if argErr != nil {
-			return argErr
+			return gomega.StopTrying("invalid AssertSidecarsInjected arguments").Wrap(argErr)
 		}
 		var pods corev1.PodList
 		if err := c.List(ctx, &pods,
