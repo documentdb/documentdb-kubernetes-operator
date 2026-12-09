@@ -1,7 +1,8 @@
 // Package assertions returns checker closures for use with Gomega's
 // Eventually / Consistently. Each helper yields a `func() error` so it
 // can be awaited with `Eventually(fn, timeout, poll).Should(Succeed())`
-// without this package pulling in ginkgo or gomega itself.
+// without this package pulling in ginkgo. It imports gomega only for
+// gomega.StopTrying, which AssertSidecarsInjected uses to fail fast.
 package assertions
 
 import (
@@ -12,6 +13,7 @@ import (
 	cnpgv1 "github.com/cloudnative-pg/cloudnative-pg/api/v1"
 	cnpgclusterutils "github.com/cloudnative-pg/cloudnative-pg/tests/utils/clusterutils"
 	dbv1 "github.com/documentdb/documentdb-operator/api/v1"
+	"github.com/onsi/gomega"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/labels"
@@ -204,6 +206,15 @@ var injectedSidecarNames = map[string]bool{
 	"otel-collector":     true,
 }
 
+// CNPG stamps cnpg.io/cluster on its bootstrap and join Job pods as well as on
+// instance pods, but only instance pods carry injected sidecars. Presence is
+// therefore scoped by cnpg.io/podRole=instance so a lingering bootstrap Job pod
+// is not mistaken for an instance that lost a sidecar.
+const (
+	cnpgPodRoleLabel    = "cnpg.io/podRole"
+	cnpgPodRoleInstance = "instance"
+)
+
 // checkPSARestricted returns an error if ctr lacks any SecurityContext field
 // required by the Kubernetes Pod Security Admission "restricted" profile.
 func checkPSARestricted(podName string, ctr corev1.Container) error {
@@ -270,6 +281,70 @@ func AssertInjectedSidecarsPSARestricted(ctx context.Context, c client.Client, n
 		}
 		if matched == 0 {
 			return fmt.Errorf("no injected sidecar containers found on pods for cluster %s/%s", ns, clusterName)
+		}
+		return nil
+	}
+}
+
+// AssertSidecarsInjected returns a checker that succeeds when every sidecar in
+// names is present on every instance pod backing clusterName in ns.
+//
+// This is deliberately separate from AssertInjectedSidecarsPSARestricted. The
+// two fail for different reasons: a missing collector is a plumbing problem,
+// a bad SecurityContext is the #387 problem, and a caller that sees one error
+// should not have to work out which it got. It also gives the monitoring-on
+// path a check that cannot pass vacuously: documentdb-gateway is injected
+// unconditionally, so a PSA check alone still succeeds on a cluster whose
+// otel-collector never got injected at all.
+//
+// names must not be empty, and every name must be a CNPG-I-injected sidecar;
+// either is a bug in the calling spec. The checker returns gomega.StopTrying
+// for those, so Eventually and Consistently fail immediately rather than
+// spinning until their timeout. Use it directly as the polled function.
+func AssertSidecarsInjected(ctx context.Context, c client.Client, ns, clusterName string, names ...string) func() error {
+	var argErr error
+	switch {
+	case len(names) == 0:
+		argErr = fmt.Errorf("AssertSidecarsInjected requires at least one sidecar name")
+	default:
+		for _, name := range names {
+			if !injectedSidecarNames[name] {
+				argErr = fmt.Errorf("sidecar %q is not a CNPG-I-injected sidecar", name)
+				break
+			}
+		}
+	}
+	return func() error {
+		if argErr != nil {
+			return gomega.StopTrying("invalid AssertSidecarsInjected arguments").Wrap(argErr)
+		}
+		var pods corev1.PodList
+		if err := c.List(ctx, &pods,
+			client.InNamespace(ns),
+			client.MatchingLabels{"cnpg.io/cluster": clusterName}); err != nil {
+			return fmt.Errorf("list pods for cluster %s/%s: %w", ns, clusterName, err)
+		}
+		instancePods := 0
+		for i := range pods.Items {
+			pod := &pods.Items[i]
+			if pod.Labels[cnpgPodRoleLabel] != cnpgPodRoleInstance {
+				continue
+			}
+			instancePods++
+			present := make(map[string]bool, len(pod.Spec.Containers))
+			for j := range pod.Spec.Containers {
+				present[pod.Spec.Containers[j].Name] = true
+			}
+			for _, name := range names {
+				if !present[name] {
+					return fmt.Errorf("instance pod %s is missing injected sidecar %q",
+						pod.Name, name)
+				}
+			}
+		}
+		if instancePods == 0 {
+			return fmt.Errorf("no instance pods (%s=%s) found for cluster %s/%s",
+				cnpgPodRoleLabel, cnpgPodRoleInstance, ns, clusterName)
 		}
 		return nil
 	}
